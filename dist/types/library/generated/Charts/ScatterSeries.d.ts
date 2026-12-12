@@ -1,0 +1,17 @@
+import { z } from "zod/v4";
+export declare const ScatterSeriesSchema: z.ZodObject<{
+    name: z.ZodString;
+    points: z.ZodArray<z.ZodObject<{
+        x: z.ZodNumber;
+        y: z.ZodNumber;
+        z: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const ScatterSeries: import("@openuidev/lang-core").DefinedComponent<z.ZodObject<{
+    name: z.ZodString;
+    points: z.ZodArray<z.ZodObject<{
+        x: z.ZodNumber;
+        y: z.ZodNumber;
+        z: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strip>>;
+}, z.core.$strip>, null>;

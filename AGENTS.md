@@ -13,6 +13,11 @@ track of the "Burn The Chat" OpenUI buildathon. Read README.md first.
 
 ## Rules
 
+- `dist/` is committed: apps install from GitHub's source tarball, which runs no build. After a
+  change in `src/`, run `npm run build` and commit `dist/` with it (`npm run check:dist` fails
+  when it is stale). `.gitattributes` keeps everything but `dist/`, the licenses, README and
+  package.json out of that tarball.
+
 - The OpenUI prompt must stay identical to react-ui's. Never edit `src/library/generated/` by
   hand: change `scripts/vendor-library.ts` and run `npm run vendor` (its argument is an openui clone at the
   `@openuidev/react-ui@0.20.3` tag). `test/library-spec.test.ts` checks the equality.

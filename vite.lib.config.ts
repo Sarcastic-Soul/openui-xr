@@ -6,8 +6,13 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    sourcemap: true,
+    // dist/ is committed (installs from GitHub's tarball need no build step): no source maps, and
+    // chunk names without hashes so a rebuild only changes what changed.
+    sourcemap: false,
     lib: { entry: "src/index.ts", formats: ["es"], fileName: "openui-xr" },
-    rollupOptions: { external: [/^three($|\/)/, /^@pmndrs\/uikit($|\/)/, /^@openuidev\/lang-core($|\/)/, /^zod($|\/)/] },
+    rollupOptions: {
+      external: [/^three($|\/)/, /^@pmndrs\/uikit($|\/)/, /^@openuidev\/lang-core($|\/)/, /^zod($|\/)/],
+      output: { chunkFileNames: "[name].js" },
+    },
   },
 });

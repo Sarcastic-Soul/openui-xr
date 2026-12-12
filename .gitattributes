@@ -1,0 +1,21 @@
+# GitHub's source tarball (codeload) is the install route: ship only what an app needs.
+/demo export-ignore
+/docs export-ignore
+/fixtures export-ignore
+/scripts export-ignore
+/test export-ignore
+/src export-ignore
+/AGENTS.md export-ignore
+/package-lock.json export-ignore
+/tsconfig*.json export-ignore
+/vite*.config.ts export-ignore
+/vitest.config.ts export-ignore
+/.env.example export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+# Generated: keep diffs out of reviews.
+/dist/** linguist-generated -diff
+/src/icons/phosphor-*.ts linguist-generated -diff
+/src/icons/lucide-to-phosphor.ts linguist-generated -diff
+/src/fonts/inter.ts linguist-generated -diff
+/src/library/generated/** linguist-generated

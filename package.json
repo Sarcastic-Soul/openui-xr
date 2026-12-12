@@ -15,8 +15,8 @@
   },
   "files": [
     "dist",
-    "src/fonts/Inter-LICENSE.txt",
     "LICENSE",
+    "LICENSE-Inter.txt",
     "README.md"
   ],
   "sideEffects": false,
@@ -28,7 +28,7 @@
     "build:demo": "vite build",
     "icons": "tsx scripts/build-icons.ts",
     "build": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json",
-    "prepare": "npm run build"
+    "check:dist": "npm run build && git diff --exit-code --stat -- dist"
   },
   "peerDependencies": {
     "three": ">=0.170.0"

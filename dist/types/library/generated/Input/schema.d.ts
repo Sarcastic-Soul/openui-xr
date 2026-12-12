@@ -1,0 +1,24 @@
+import { z } from "zod/v4";
+export declare const InputSchema: z.ZodObject<{
+    name: z.ZodString;
+    placeholder: z.ZodOptional<z.ZodString>;
+    type: z.ZodOptional<z.ZodEnum<{
+        email: "email";
+        number: "number";
+        password: "password";
+        text: "text";
+        url: "url";
+    }>>;
+    rules: z.ZodOptional<z.ZodObject<{
+        required: z.ZodOptional<z.ZodBoolean>;
+        email: z.ZodOptional<z.ZodBoolean>;
+        url: z.ZodOptional<z.ZodBoolean>;
+        numeric: z.ZodOptional<z.ZodBoolean>;
+        min: z.ZodOptional<z.ZodNumber>;
+        max: z.ZodOptional<z.ZodNumber>;
+        minLength: z.ZodOptional<z.ZodNumber>;
+        maxLength: z.ZodOptional<z.ZodNumber>;
+        pattern: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+    value: z.ZodType<import("@openuidev/lang-core").StateField<string | undefined>, unknown, z.core.$ZodTypeInternals<import("@openuidev/lang-core").StateField<string | undefined>, unknown>>;
+}, z.core.$strip>;

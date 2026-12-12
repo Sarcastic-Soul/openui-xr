@@ -1,0 +1,21 @@
+import { z } from "zod/v4";
+type RefComponent = {
+    ref: any;
+};
+export declare const SwitchItemSchema: z.ZodObject<{
+    label: z.ZodOptional<z.ZodString>;
+    description: z.ZodOptional<z.ZodString>;
+    name: z.ZodString;
+    defaultChecked: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare function createSwitchGroupSchema(SwitchItem: RefComponent): z.ZodObject<{
+    name: z.ZodString;
+    items: z.ZodArray<any>;
+    variant: z.ZodOptional<z.ZodEnum<{
+        card: "card";
+        clear: "clear";
+        sunk: "sunk";
+    }>>;
+    value: z.ZodType<import("@openuidev/lang-core").StateField<Record<string, boolean> | undefined>, unknown, z.core.$ZodTypeInternals<import("@openuidev/lang-core").StateField<Record<string, boolean> | undefined>, unknown>>;
+}, z.core.$strip>;
+export {};
