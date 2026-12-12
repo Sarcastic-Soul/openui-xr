@@ -68,7 +68,7 @@ const FRAME_Z = 0.09; // meters of depth the plot reserves (bars stand 3 cm prou
 const BAR_DEPTH = 0.03;
 
 /** A lit, slightly self-lit material whose color survives uikit's inherited `color`. */
-function solid(geometry: BufferGeometry, color: string, opacity = 1): Mesh<BufferGeometry, MeshStandardMaterial> {
+function solid(geometry: BufferGeometry, color: string, opacity = 1, depthWrite = true): Mesh<BufferGeometry, MeshStandardMaterial> {
   const material = new MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.02, emissive: color, emissiveIntensity: 0.22, transparent: opacity < 1, opacity });
   const mesh = new Mesh(geometry, material);
   const base = new Color(color);
@@ -76,6 +76,7 @@ function solid(geometry: BufferGeometry, color: string, opacity = 1): Mesh<Buffe
   mesh.onBeforeRender = () => {
     material.color.copy(base);
     material.opacity = opacity;
+    material.depthWrite = depthWrite; // see-through fills must not hide what is behind them
   };
   mesh.userData.setColor = (c: string) => {
     base.set(c);
@@ -177,9 +178,9 @@ class ChartFrame {
     items.forEach((item, i) => {
       let it = this.legendItems[i];
       if (!it) {
-        const root = new Container({ flexDirection: "row", alignItems: "center", gap: 6 });
+        const root = new Container({ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 });
         const dot = new Container({ width: 10, height: 10, borderRadius: 3 });
-        const label = new Text({ fontSize: 12, color: this.theme.color.text, text: "" });
+        const label = new Text({ fontSize: 12, color: this.theme.color.text, text: "", wordBreak: "keep-all", flexShrink: 0 });
         root.add(dot, label);
         this.legend.add(root);
         this.legendItems[i] = it = { root, dot, label };
@@ -432,8 +433,10 @@ function lineChart(ctx: XRContext, area: boolean) {
     const x = (i: number) => (n > 1 ? (i / (n - 1)) * A : A / 2);
     series.forEach((s, si) => {
       const color = t.series[si % t.series.length];
-      const z = area ? 0.004 + (series.length - 1 - si) * 0.014 : 0.012;
-      const pts = s.values.map((v, i) => (v == null ? null : new Vector3(x(i), d.y(v), z))).filter((p): p is Vector3 => !!p);
+      // Areas are layered in depth (first series in front); every line rides in front of them.
+      const z = area ? 0.004 + (series.length - 1 - si) * 0.012 : 0.012;
+      const lineZ = area ? 0.012 + series.length * 0.012 : z;
+      const pts = s.values.map((v, i) => (v == null ? null : new Vector3(x(i), d.y(v), lineZ))).filter((p): p is Vector3 => !!p);
       const key = JSON.stringify([pts.map((p) => [p.x.toFixed(4), p.y.toFixed(4)]), props.variant, A.toFixed(3)]);
       let line = lines[si];
       if (!line) lines[si] = line = { key: "", dots: [], reveal: 0, count: 0 };
@@ -457,7 +460,7 @@ function lineChart(ctx: XRContext, area: boolean) {
         const shape = new Shape([new Vector2(outline[0].x, base), ...outline.map((p) => new Vector2(p.x, p.y)), new Vector2(outline[outline.length - 1].x, base)]);
         const geom = new ExtrudeGeometry(shape, { depth: 0.01, bevelEnabled: false, curveSegments: 1 });
         geom.translate(0, -base, z - 0.005);
-        line.fill = solid(geom, color, 0.55);
+        line.fill = solid(geom, color, 0.5, false);
         line.fill.position.y = base;
         line.fill.scale.y = line.reveal ? 1 : 0.001;
         plot.add(line.fill);
@@ -582,7 +585,7 @@ export const RadarChart = defineXRComponent<{ labels?: unknown; series?: unknown
         shape.key = key;
         if (shape.mesh) plot.remove(shape.mesh);
         const geom = new ExtrudeGeometry(new Shape(pts.map((q) => new Vector2(q.x, q.y))), { depth: 0.006, bevelEnabled: false });
-        shape.mesh = solid(geom, color, 0.5);
+        shape.mesh = solid(geom, color, 0.45, false);
         shape.mesh.position.set(C.x, C.y, 0.006 + si * 0.01);
         shape.mesh.scale.setScalar(Math.max(0.001, shape.grow));
         on(shape.mesh, "pointerenter", () => readout.setProperties({ text: `${s.name}: ${s.values.map((v, i) => `${names[i] ?? i + 1} ${v ?? "–"}`).join(", ")}` }));
@@ -903,12 +906,15 @@ export const ScatterChart = defineXRComponent<{ datasets?: unknown; xLabel?: str
           .filter((pt): pt is { x: number; y: number; z: number | null } => pt.x != null && pt.y != null),
       }));
     const all = sets.flatMap((s) => s.points);
+    // Fit each axis to the data on round steps (a rating axis should not start at 0).
     const range = (vals: number[]) => {
-      const lo = Math.min(0, ...vals);
-      const hi = Math.max(1e-9, ...vals);
-      const max = niceCeil(hi);
-      const min = lo < 0 ? -niceCeil(-lo) : 0;
-      return { min, max };
+      if (!vals.length) return { min: 0, max: 1 };
+      const lo = Math.min(...vals);
+      const hi = Math.max(...vals);
+      const step = niceCeil((hi - lo || Math.abs(hi) || 1) / 4);
+      const min = Math.floor(lo / step) * step;
+      const max = Math.max(min + step, Math.ceil(hi / step) * step);
+      return { min: lo >= 0 && min < 0 ? 0 : min, max };
     };
     const xr = range(all.map((p) => p.x));
     const yr = range(all.map((p) => p.y));

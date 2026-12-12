@@ -135,13 +135,14 @@ export class ElementHost {
   readonly typeName: string;
   readonly object: Component | undefined;
   private instance: XRComponentInstance | undefined;
-  private node: ElementNode;
+  node: ElementNode;
   private good: ElementNode | null = null;
   private scope: XRScope;
   private seenEpoch = -1;
   private seenStreaming: boolean | undefined;
   private readonly ctx: XRContext;
   disposed = false;
+  pending = false;
 
   constructor(
     private readonly core: RenderCore,
@@ -179,7 +180,7 @@ export class ElementHost {
   }
 
   /** Update the instance; on a throw keep showing the last good element (React's boundary). */
-  private run(node: ElementNode) {
+  run(node: ElementNode) {
     if (!this.instance) return;
     this.seenEpoch = this.core.epoch;
     this.seenStreaming = this.core.isStreaming;
@@ -243,9 +244,15 @@ export class ElementHost {
           existingValue,
           defaultValue,
         }),
+      // Run this element's update again on its own: a render pass from the root would stop at
+      // the first unchanged ancestor and never reach it.
       invalidate: () => {
-        host.seenEpoch = -1;
-        core.requestRender();
+        if (host.pending || host.disposed) return;
+        host.pending = true;
+        queueMicrotask(() => {
+          host.pending = false;
+          if (!host.disposed) host.run(host.node);
+        });
       },
       refresh: () => {
         core.epoch++;

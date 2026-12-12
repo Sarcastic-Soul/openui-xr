@@ -9,12 +9,15 @@ import { MarkdownView } from "./markdown";
 type Flex = { direction?: string; gap?: string; align?: string; justify?: string; wrap?: boolean };
 
 export const Stack = defineXRComponent<Flex & { children?: unknown }>((ctx) => {
-  const object = new Container({ flexDirection: "column", width: "100%" });
+  // No width: a column parent stretches it, and in a row it takes only what it needs (as on the web).
+  const object = new Container({ flexDirection: "column" });
   const children = ctx.slot(object);
   return {
     object,
     update(props) {
-      object.setProperties(flexProps(ctx.theme, props));
+      // react-ui: wrapped rows ignore justify "between" (it would leave big gutters).
+      const justify = props.wrap && props.justify === "between" ? "start" : props.justify;
+      object.setProperties(flexProps(ctx.theme, { ...props, justify }));
       children.set(props.children);
     },
   };

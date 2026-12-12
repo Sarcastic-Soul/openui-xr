@@ -9,7 +9,7 @@
 //   commit     right after each render is drawn
 //   unmount    dispose()
 import type { ActionEvent, Library, OpenUIError, ParseResult } from "@openuidev/lang-core";
-import { createRendererRuntime, type ToolProviderInput } from "@openuidev/lang-core/runtime";
+import { createRendererRuntime, type RendererView, type ToolProviderInput } from "@openuidev/lang-core/runtime";
 import { Container } from "@pmndrs/uikit";
 import { Group } from "three";
 import { interFull } from "./fonts";
@@ -44,6 +44,8 @@ export interface XRRenderer {
   readonly panel: Container;
   /** Render the response so far. Call on every chunk, then once with isStreaming false. */
   update(response: string | null, isStreaming: boolean): void;
+  /** The last rendered view: the state store, form values and query results. */
+  view(): RendererView;
   /** Change the tool provider (a new query manager is built when it switches to or from null). */
   setToolProvider(toolProvider: ToolProviderInput | null): void;
   /** Advance layout and animations; call every frame with the time since the last one (ms). */
@@ -82,6 +84,10 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
     // Inter with accents, €, curly quotes and dashes (uikit's default atlas has 104 glyphs).
     fontFamilies: { "inter-full": interFull },
     fontFamily: "inter-full",
+    // uikit rounds text measures up to 0.01 px, then yoga stores them as float32, which can land a
+    // hair below the true width and break a short label in two. A tiny spacing keeps widths off
+    // that 0.01 grid (invisible: 0.0013 px per letter).
+    letterSpacing: 0.0013,
     ...(options.maxHeight ? { maxHeight: options.maxHeight, overflow: "scroll" as const, scrollbarColor: theme.color.border } : {}),
   });
 
@@ -148,6 +154,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
       streaming = isStreaming;
       draw();
     },
+    view: () => core.view,
     setToolProvider(next) {
       toolProvider = next;
       schedule();

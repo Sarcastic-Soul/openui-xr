@@ -113,8 +113,9 @@ function imageView(ctx: Parameters<Parameters<typeof defineXRComponent>[0]>[0], 
   return {
     object,
     set(nextSrc: unknown, altText: unknown) {
-      alt.setProperties({ text: String(altText ?? "") || "Image" });
       const s = typeof nextSrc === "string" && /^(https?:|data:|\/)/.test(nextSrc) ? nextSrc : "";
+      // The alt text stands in for a missing image (it would draw over a loaded one).
+      alt.setProperties({ text: String(altText ?? "") || "Image", display: s ? "none" : "flex" });
       if (s !== src) {
         src = s;
         img.setProperties({ src: s || undefined, display: s ? "flex" : "none" });
