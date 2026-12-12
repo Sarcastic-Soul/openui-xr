@@ -96,6 +96,53 @@ form = Form("f", Buttons([Button("Send", Action([@ToAssistant("Send")]), "primar
     r.dispose();
   });
 
+  it("accepts a required DatePicker and a required Select, single and range", async () => {
+    const { r, events, errors } = setup(`root = Stack([form])
+form = Form("book", Buttons([Button("Book", Action([@ToAssistant("Book")]), "primary")]), [fDate, fStay, fTime])
+fDate = FormControl("Date", DatePicker("date", "single", {required: true}))
+fStay = FormControl("Stay", DatePicker("stay", "range", {required: true}))
+fTime = FormControl("Time", Select("time", [SelectItem("18", "6 pm"), SelectItem("19", "7 pm")], "Pick a time", {required: true}))`);
+    await settle();
+    click(r.object, "Book");
+    await settle();
+    expect(events).toHaveLength(0);
+    const days = (label: string) => {
+      const out: Object3D[] = [];
+      r.object.traverse((o) => {
+        if (o instanceof Text && shown(o) && o.properties.peek().text === label) out.push(o);
+      });
+      return out;
+    };
+    const press = (o: Object3D) => {
+      for (let p: Object3D | null = o; p; p = p.parent) {
+        const onClick = p instanceof Component ? p.handlers.peek().onClick : undefined;
+        if (onClick) return void onClick({ stopPropagation() {} } as never);
+      }
+    };
+    // Two calendars: the first is "date", the second "stay".
+    press(days("15")[0]);
+    await settle();
+    press(days("10")[1]);
+    await settle();
+    press(days("12")[1]);
+    await settle();
+    click(r.object, "Pick a time");
+    await settle();
+    click(r.object, "6 pm");
+    await settle();
+    click(r.object, "Book");
+    await settle();
+    expect(errors).toEqual([]);
+    expect(events).toHaveLength(1);
+    const state = (events[0].formState as Record<string, Record<string, { value: unknown }>>).book;
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    expect(state.date.value).toBe(`${month}-15`);
+    expect(state.stay.value).toEqual({ from: `${month}-10`, to: `${month}-12` });
+    expect(state.time.value).toBe("18");
+    r.dispose();
+  });
+
   it("opens and closes a Modal through a $binding, and switches tabs", async () => {
     const { r, errors } = setup(`root = Stack([open, tabs, policy])
 $show = false

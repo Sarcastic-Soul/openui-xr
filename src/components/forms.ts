@@ -10,6 +10,7 @@ import { createFieldValidator, type FieldErrors } from "@openuidev/lang-core/run
 import { Container, Input as UiInput, Text, Textarea as UiTextarea, Image as UiImage } from "@pmndrs/uikit";
 import { disposeObject } from "../reconcile";
 import { defineXRComponent, type XRContext } from "../types";
+import type { XRTheme } from "../theme";
 import { IconView, iconProps } from "./icon";
 import { Label, textStyle } from "./kit";
 
@@ -69,8 +70,10 @@ export class TextBox {
   onChange: (value: string) => void = () => {};
   onFocus: () => void = () => {};
   onBlur: (value: string) => void = () => {};
+  private readonly theme: XRTheme;
   constructor(ctx: XRContext, multiline = false) {
     const t = ctx.theme;
+    this.theme = t;
     this.object = new Container({
       width: "100%",
       paddingX: 12,
@@ -86,6 +89,7 @@ export class TextBox {
       const props = {
         ...style,
         placeholder: "",
+        placeholderStyle: { color: t.color.muted },
         onValueChange: (v: string) => {
           this.value = v;
           this.onChange(v);
@@ -108,7 +112,7 @@ export class TextBox {
     this.value = value == null ? "" : String(value);
     const type = opts.type === "password" ? "password" : opts.type === "number" ? "number" : "text";
     this.input?.setProperties({ value: this.value, placeholder: opts.placeholder ?? "", disabled: !!opts.disabled, type });
-    this.fallback?.setProperties({ text: this.value || opts.placeholder || "" });
+    this.fallback?.setProperties({ text: this.value || opts.placeholder || "", color: this.value ? this.theme.color.text : this.theme.color.muted });
     this.object.setProperties({
       opacity: opts.disabled ? 0.6 : 1,
       minHeight: opts.rows ? opts.rows * 22 + 18 : undefined,
@@ -292,8 +296,15 @@ export const Select = defineXRComponent<{ name: string; items?: unknown[]; place
 // ─── DatePicker ──────────────────────────────────────────────────────────────
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const toDate = (v: unknown): Date | undefined => {
+// Values are stored as "YYYY-MM-DD" strings ({ from, to } for a range): OpenUI's required rule
+// counts an object with no own keys, such as a Date, as empty, and strings survive JSON.
+const pad = (n: number) => String(n).padStart(2, "0");
+export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const toDate = (v: unknown): Date | undefined => {
   if (v instanceof Date) return isNaN(v.getTime()) ? undefined : v;
+  // A bare day is a local date (new Date("2026-12-15") would be UTC midnight).
+  const day = typeof v === "string" ? v.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (day) return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
   if (typeof v === "string" || typeof v === "number") {
     const d = new Date(v);
     return isNaN(d.getTime()) ? undefined : d;
@@ -315,7 +326,7 @@ export const DatePicker = defineXRComponent<{ name: string; mode?: "single" | "r
   nextIcon.set("chevron-right");
   prev.add(prevIcon.object);
   next.add(nextIcon.object);
-  const month = new Label(t, "small-heavy");
+  const month = new Label(t, "small-heavy", "", { wordBreak: "keep-all", flexShrink: 0 });
   head.add(prev, month.object, next);
   const grid = new Container({ flexDirection: "row", flexWrap: "wrap", width: "100%" });
   const summary = new Label(t, "small");
@@ -366,8 +377,8 @@ export const DatePicker = defineXRComponent<{ name: string; mode?: "single" | "r
           transformTranslateZ: selected ? t.lift.control : 0,
           onClick: () => {
             if (!inMonth || ctx.isStreaming) return;
-            let value: unknown = date;
-            if (range) value = !from || (from && to) || date < from ? { from: date, to: undefined } : { from, to: date };
+            let value: unknown = isoDay(date);
+            if (range) value = !from || (from && to) || date < from ? { from: isoDay(date) } : { from: isoDay(from), to: isoDay(date) };
             field.setValue(value);
             rules.validate(field.name, value);
           },
