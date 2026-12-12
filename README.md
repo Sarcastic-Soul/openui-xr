@@ -6,14 +6,15 @@ A renderer for [OpenUI](https://github.com/thesysdev/openui). The model writes t
 
 ![The dashboard sample: KPI cards, a 3D grouped bar chart, an extruded donut and radial rings](docs/dashboard.png)
 
-| Charts | Forms | Cards | Real model answer | Emulated headset |
-|---|---|---|---|---|
-| ![Line, area, stacked bar, horizontal bar and radar charts](docs/charts.png) | ![A booking form with a date picker, slider, option cards, chips and checkboxes](docs/form.png) | ![Product cards, metric cards and images](docs/cards.png) | ![A live answer from google/gemini-4-hydrogen-free](docs/live-model.png) | ![The dashboard inside an IWER WebXR session with two controller rays](docs/webxr-emulated.png) |
+| Charts | Forms | Cards | Real model answer | Edited in place | Emulated headset |
+|---|---|---|---|---|---|
+| ![Line, area, stacked bar, horizontal bar and radar charts](docs/charts.png) | ![A booking form with a date picker, slider, option cards, chips and checkboxes](docs/form.png) | ![Product cards, metric cards and images](docs/cards.png) | ![A live answer from google/gemini-4-hydrogen-free](docs/live-model.png) | ![The dashboard after a streamed edit: new title, a note, stacked bars](docs/edit.png) | ![The dashboard inside an IWER WebXR session with two controller rays](docs/webxr-emulated.png) |
 
 ## What it does
 
 - **All 82 components of the OpenUI standard library** (`@openuidev/react-ui@0.20.3`), with the same names, props and descriptions. 68 have their own 3D component. The other 14 (`TabItem`, `Series`, `SelectItem` and so on) are data that their parent draws.
 - **Same prompt as react-ui.** The component schemas are copied from react-ui by a script (`npm run vendor`), and a test checks that `xrSchemaLibrary.toSpec()` and the prompt options deep-equal react-ui's. Your backend does not change.
+- **Edits in place.** `renderer.edit(patch, isStreaming)` merges an edit-mode reply (only the statements that changed) into the answer on screen, with lang-core's `mergeStatements`.
 - **Streams.** Built on `createRendererRuntime` from `@openuidev/lang-core/runtime`. Each chunk updates the existing objects in place (keyed by position and type, skipped when `rendersSame`), so nothing flickers or rebuilds. Inputs stay disabled until streaming ends.
 - **Interactive.** Buttons run actions (`@ToAssistant`, `@OpenUrl`, `@Set`, `@Run`, `@Reset`), forms keep values in the runtime's form state and validate with OpenUI's rules, `$variables` bind both ways, and `Query()` and `Mutation()` call your tool provider.
 - **Charts in 3D.** Bar, horizontal bar, line, area, radar, pie, radial, single stacked bar and scatter charts are real geometry with hover readouts. In a scatter chart the `z` value becomes depth.
@@ -23,16 +24,15 @@ A renderer for [OpenUI](https://github.com/thesysdev/openui). The model writes t
 
 ## Install
 
-The package is not on npm yet. Install it from GitHub, or from a local clone:
+The package is not on npm yet. Install it from GitHub's source tarball:
 
 ```bash
-npm install github:Sarcastic-Soul/openui-xr three @pmndrs/pointer-events
-# or, from a clone:
-git clone https://github.com/Sarcastic-Soul/openui-xr && cd openui-xr && npm install && npm pack
-npm install /path/to/openui-xr-0.1.0.tgz three @pmndrs/pointer-events
+npm install https://codeload.github.com/Sarcastic-Soul/openui-xr/tar.gz/refs/heads/main three @pmndrs/pointer-events
 ```
 
-`three` is a peer dependency. `@pmndrs/pointer-events` is only needed for clicks (any uikit event setup works). Installing from git runs `npm run build` through the `prepare` script.
+The built library (`dist/`) is committed, so this needs no git, no build and no install scripts. It works with npm 12, which refuses `npm install github:...` (`EALLOWGIT`) and blocks install scripts by default. The tarball holds only `dist/`, the licenses, this README and `package.json`. From a clone, `npm pack` makes the same package.
+
+`three` is a peer dependency. `@pmndrs/pointer-events` is only needed for clicks (any uikit event setup works).
 
 ## Usage
 
@@ -85,6 +85,24 @@ import { xrPromptOptions, xrSchemaLibrary } from "openui-xr";
 const system = generateSystemPrompt({ library: xrSchemaLibrary.toSpec(), promptOptions: xrPromptOptions });
 ```
 
+### Editing an answer
+
+For a follow-up like "make the chart stacked", ask the model for an edit instead of a new answer: add `editMode: true` to the prompt options, and send the program on screen (`ui.program()`) with the request. The reply holds only the statements that changed. Stream it into `edit()`:
+
+```ts
+const system = generateSystemPrompt({ library: xrSchemaLibrary.toSpec(), promptOptions: { ...xrPromptOptions, editMode: true } });
+// user message: the current program in an openui fence, then the request
+
+let patch = "";
+for await (const chunk of streamEdit(ui.program(), "Make the chart stacked")) {
+  patch += chunk;
+  ui.edit(patch, true); // merges whole lines while streaming
+}
+const merged = ui.edit(patch, false); // the full program now on screen; save it as the new answer
+```
+
+Statements with the same name replace the old ones, new names are added, `name = null` deletes, and anything `root` no longer reaches is dropped. While streaming, a statement replaces the old one only once its line is complete.
+
 ### Your own components
 
 A component is a factory that gets a context and returns a uikit object with `update(props)` and an optional `dispose()`. Pass it to `createXRLibrary` to replace a standard one (the schema and the prompt stay the same):
@@ -103,7 +121,7 @@ const Tag = defineXRComponent<{ text?: string }>((ctx) => {
 const library = createXRLibrary({ Tag });
 ```
 
-The context gives `slot(parent)` for child elements, `stateField(name, value)` for form fields and `$bindings`, `triggerAction(label, action)`, `invalidate()` to run your `update` again after local changes, `portal(object)` for dialogs, `onFrame(fn)` for animations, plus `theme`, `view`, `isStreaming` and the form `scope`.
+The context gives `slot(parent)` for child elements, `stateField(name, value)` for form fields and `$bindings`, `triggerAction(label, action)`, `invalidate()` to run your `update` again after local changes, `portal(object)` for dialogs, `onFrame(fn)` for animations, plus `theme`, `view`, `isStreaming`, `partial` (this element's call is still being written) and the form `scope`.
 
 ## Components
 
@@ -127,12 +145,22 @@ npm run typecheck
 npm run build     # the library, into dist/
 ```
 
-28 tests, all passing:
+103 tests, all passing. The OpenUI spec's whole conformance suite (`spec/fixtures/1.0`, copied into `test/conformance/1.0`) runs through `createXRRenderer`:
+
+| Spec cases | Through | Result |
+|---|---|---|
+| Program cases (level 1): grammar, entry, streaming, evaluation, errors, editing, state | `update()` chunk by chunk and as one batch; editing cases through `edit()` in three pieces. The drawn tree, errors, unresolved names, orphans, state and merged statements are compared with `expected.json` | **58 of 58** |
+| Validation rules | lang-core's `validate`, which the Form uses | **1 of 1** |
+| Interactions (level 2) with react-lang's test Form, Input and Button | clicks and typing on the objects the renderer built; events, state and tool calls compared | **12 of 12** |
+| The same interactions with this package's real Form, Input and Button | the real uikit click handlers and text boxes | **12 of 12**\* |
+
+\* The real Input, like react-ui's, stores a field without the `componentType: "input"` that the spec's test Input sets, so that one key is not compared in this run.
+
+The other tests:
 
 - **Spec equality (4).** The copied schemas, component names and prompt options deep-equal those in the installed `@openuidev/react-ui@0.20.3`.
-- **OpenUI conformance (13).** The 12 interaction cases from the OpenUI spec (`spec/fixtures/1.0`, copied into `test/conformance/1.0`) run through `createXRRenderer`, with the same steps and checks as lang-core's own `conformance.interactions.test.ts`: typing, clicks, action events, form state, `$variable` state and tool calls. **12 of 12 pass.** Clicks and typing go to the handlers of the uikit objects the renderer built.
-- **Standard components (3).** Clicks through the real uikit handlers on option cards, chips, checkboxes, radios, a required Select (the submit is blocked until it has a value), a Modal bound to `$show`, and Tabs.
-- **Fixtures (6).** Each of the 5 programs in `fixtures/` streams in 37-character chunks with no parse, validation or render errors at any point, and one more test checks that together they use every component.
+- **Standard components (4).** Clicks through the real uikit handlers on option cards, chips, checkboxes, radios, a required Select and required single and range DatePickers (the submit is blocked until they have values), a Modal bound to `$show`, and Tabs.
+- **Fixtures (7).** Each of the 5 programs in `fixtures/` streams in 37-character chunks with no parse, validation or render errors at any point; together they use every component; and the saved dashboard edit streams through `edit()`.
 - **Rendering and axes (2).** Objects are kept across chunks; chart axes use round steps.
 
 ## Demo
@@ -143,33 +171,35 @@ npm run dev            # http://localhost:5301
 ```
 
 - **Replay** streams a saved program with no model call. Pick one of the samples (dashboard, trip plan, booking form, shop, a recorded real model answer, a welcome card) and press Replay.
-- **Ask (live)** sends your prompt to the OpenUI Gateway (`https://api.thesys.dev/v1`, model `google/gemini-4-hydrogen-free`) through a small route in the Vite dev server. The key stays in that server process and never reaches the browser. Put `THESYS_API_KEY=...` in `.env.local`, or point at another env file:
+- **Replay edit** (dashboard) streams a saved edit-mode reply into the answer on screen: a new title, a note and a stacked chart, with everything else kept.
+- **Ask (live)** sends your prompt to the OpenUI Gateway (`https://api.thesys.dev/v1`, model `google/gemini-4-hydrogen-free`) through a small route in the Vite dev server. The key stays in that server process and never reaches the browser. Copy `.env.example` to `.env.local` and fill in `THESYS_API_KEY`, or point at another env file:
 
   ```bash
   OPENUI_XR_ENV=../app/.env npm run dev
   ```
 
   `OPENUI_XR_MODEL` picks another model.
-- **Enter VR (emulated)** starts a WebXR session. Without a headset it uses Meta's [IWER](https://github.com/meta-quest/immersive-web-emulator) with its DevUI, so you can move the head and the controllers; pull the trigger to click.
-- Drag to orbit and scroll to zoom. Add `?full` to the URL to show the whole panel without inner scrolling.
+- **Edit (live)** sends the program on screen and your request in edit mode; the model's patch streams in through `edit()`.
+- **Enter VR** starts a WebXR session. Without a headset it uses Meta's [IWER](https://github.com/meta-quest/immersive-web-emulator) with its DevUI, so you can move the head and the controllers; pull the trigger to click.
+- Drag to orbit and scroll to zoom. Add `?full` to the URL to show the whole panel without inner scrolling. **Hide** folds the dock (it starts folded at 900 px wide or less).
 
 ### Scenario for a screen recording
 
 Deep links make the recording repeatable: `?sample=<name>&autoplay` streams a sample as soon as the page loads.
 
-1. `http://localhost:5301/?sample=Dashboard%20(charts)&autoplay`: the KPI cards appear, then the bars grow while the numbers stream in. Hover a bar to see its value; orbit to show the depth.
-2. `?sample=Booking%20form&autoplay`: pick a date, drag the guests slider, choose Terrace and two chips, press Book (the form stops you until Name and Email are filled), then open Booking policy and close it.
+1. `http://localhost:5301/?sample=Dashboard%20(charts)&autoplay&edit`: the KPI cards appear, then the bars grow while the numbers stream in; then a saved edit restacks the bars and adds a note in place. Hover a bar to see its value; orbit to show the depth.
+2. `?sample=Booking%20form&autoplay`: press Book first (the form shows what is required), fill Name and Email, pick a date and a time, drag the guests slider, choose Terrace and two chips, press Book again (the status line shows the action), then open Booking policy and close it.
 3. `?sample=Trip%20plan%20(tabs%2C%20tables)&autoplay`: switch tabs, open an accordion row, page the carousel.
 4. `?sample=Bike%20comparison%20(recorded%20model%20answer)&autoplay`: a real model answer, replayed.
-5. Press **Enter VR (emulated)** and click a button with the controller ray.
+5. Press **Enter VR** and click a button with the controller ray.
 
 `node scripts/shot.mjs <url> <out.png> [waitMs] [js]` takes a screenshot with the project's Playwright and the system Chrome.
 
 ## Limits
 
-- Text input uses uikit's `Input`, which relies on a hidden HTML input. It works in desktop browsers; on a headset it depends on the browser's keyboard. Not tested on a real headset (there was none); tested with IWER only.
+- **Text entry needs a DOM.** Input and TextArea use uikit's `Input`, which types through a hidden HTML input. That works in desktop browsers. Without a DOM (Node, tests) they fall back to plain text you cannot type into; hosts and tests fill them with `object.userData.textBox.type(text)`. On a headset, typing depends on the browser's system keyboard. **None of this is tested on a real headset** (there was none); only with the IWER emulator.
 - The bundled font is Inter with Latin, Latin Extended-A and common punctuation (354 glyphs). Other scripts need your own MSDF font through uikit's `fontFamilies`.
-- Remote images must allow CORS.
+- Remote images must allow CORS. An image loads once its element is complete, so a half-streamed URL is never fetched; an image that still fails is logged by uikit.
 - Icon names with no Phosphor match fall back by category, then to a neutral dot.
 
 ## How it is built
