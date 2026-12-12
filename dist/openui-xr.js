@@ -3136,7 +3136,7 @@ var pt = (e) => e.props, mt = ft({
 		};
 	}
 });
-// src/components/charts.ts
+// src/components/charts/plot.ts
 function yt(e) {
 	if (!(e > 0)) return 1;
 	let t = 10 ** Math.floor(Math.log10(e));
@@ -3431,7 +3431,20 @@ function At(e, t, n, r) {
 		i && Math.abs(i - t.aspect) / t.aspect > .03 && (t.setAspect(i), n()), r?.(e);
 	});
 }
-function jt(e, t, n) {
+function jt(e, t) {
+	if (e.length < 2) return new E(e[0] ?? new O(), (e[0] ?? new O()).clone().add(new O(.001, 0, 0)));
+	if (t === "natural") return new S(e, !1, "centripetal");
+	let n = new w();
+	for (let r = 1; r < e.length; r++) {
+		let i = e[r - 1], a = e[r];
+		if (t === "step") {
+			let e = new O(a.x, i.y, i.z);
+			n.add(new E(i, e)), n.add(new E(e, a));
+		} else n.add(new E(i, a));
+	}
+	return n;
+}
+function Mt(e, t, n) {
 	let r = 0, i = 0;
 	for (let a = 0; a < t; a++) {
 		let t = 0, o = 0;
@@ -3448,21 +3461,22 @@ function jt(e, t, n) {
 		y: (e) => (e - a) / (o - a)
 	};
 }
-function Mt(e, t, n = 4) {
+function Nt(e, t, n = 4) {
 	let r = [];
 	for (let i = n; i >= 0; i--) r.push(R(e + (t - e) * i / n));
 	return r;
 }
-var Nt = j((e) => Ft(e, !1)), Pt = j((e) => Ft(e, !0));
-function Ft(e, t) {
+// src/components/charts/bars.ts
+var Pt = j((e) => It(e, !1)), Ft = j((e) => It(e, !0));
+function It(e, t) {
 	let n = e.theme, r = new W(2.4, {
 		flexGrow: 1,
 		flexShrink: 1,
 		minWidth: 0,
 		height: 240
 	}), i = new Dt(n, r, { yAxisWidth: t ? 96 : 44 }), a = /* @__PURE__ */ new Map(), o = [], s = {}, c = () => {
-		let e = B(s.labels), c = St(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = s.variant === "stacked", d = jt(c, l, u);
-		t ? (r.content.setProperties({ height: Math.max(120, Math.min(440, l * (u ? 30 : 18 + 12 * c.length))) }), i.setY(e.slice(0, l)), i.yAxis.setProperties({ justifyContent: "space-around" }), i.setX(Mt(d.min, d.max).reverse(), "spread")) : (r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Mt(d.min, d.max)), i.setX(e.slice(0, l))), t ? o.forEach((e) => e.visible = !1) : kt(r, n, 5, o);
+		let e = B(s.labels), c = St(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = s.variant === "stacked", d = Mt(c, l, u);
+		t ? (r.content.setProperties({ height: Math.max(120, Math.min(440, l * (u ? 30 : 18 + 12 * c.length))) }), i.setY(e.slice(0, l)), i.yAxis.setProperties({ justifyContent: "space-around" }), i.setX(Nt(d.min, d.max).reverse(), "spread")) : (r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Nt(d.min, d.max)), i.setX(e.slice(0, l))), t ? o.forEach((e) => e.visible = !1) : kt(r, n, 5, o);
 		let f = r.aspect, p = t ? 1 : f, m = t ? f : 1, h = l ? p / l : p, g = /* @__PURE__ */ new Set(), _ = d.y(0);
 		for (let o = 0; o < l; o++) {
 			let l = 0, f = 0;
@@ -3517,19 +3531,7 @@ function Ft(e, t) {
 		}
 	};
 }
-function It(e, t) {
-	if (e.length < 2) return new E(e[0] ?? new O(), (e[0] ?? new O()).clone().add(new O(.001, 0, 0)));
-	if (t === "natural") return new S(e, !1, "centripetal");
-	let n = new w();
-	for (let r = 1; r < e.length; r++) {
-		let i = e[r - 1], a = e[r];
-		if (t === "step") {
-			let e = new O(a.x, i.y, i.z);
-			n.add(new E(i, e)), n.add(new E(e, a));
-		} else n.add(new E(i, a));
-	}
-	return n;
-}
+// src/components/charts/lines.ts
 var Lt = j((e) => zt(e, !1)), Rt = j((e) => zt(e, !0));
 function zt(e, t) {
 	let n = e.theme, r = new W(2.4, {
@@ -3538,8 +3540,8 @@ function zt(e, t) {
 		minWidth: 0,
 		height: 240
 	}), i = new Dt(n, r), a = [], o = [], s = {}, c = () => {
-		let e = B(s.labels), c = St(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = jt(c, l, !1);
-		r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Mt(u.min, u.max)), i.setX(e.slice(0, l), "spread"), kt(r, n, 5, a);
+		let e = B(s.labels), c = St(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = Mt(c, l, !1);
+		r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Nt(u.min, u.max)), i.setX(e.slice(0, l), "spread"), kt(r, n, 5, a);
 		let d = r.aspect, f = (e) => l > 1 ? e / (l - 1) * d : d / 2;
 		c.forEach((e, a) => {
 			let l = n.series[a % n.series.length], p = t ? .004 + (c.length - 1 - a) * .012 : .012, m = t ? .012 + c.length * .012 : p, h = e.values.map((e, t) => e == null ? null : new O(f(t), u.y(e), m)).filter((e) => !!e), g = JSON.stringify([
@@ -3556,7 +3558,7 @@ function zt(e, t) {
 			_.key = g;
 			let v = h.length > _.count, y = _.count && h.length ? Math.min(1, _.count / h.length) : 0;
 			if (_.count = h.length, _.tube && r.remove(_.tube), _.fill && r.remove(_.fill), _.tube = _.fill = void 0, h.length === 0) return;
-			let b = It(h, s.variant), x = Math.max(24, h.length * (s.variant === "natural" ? 16 : 6));
+			let b = jt(h, s.variant), x = Math.max(24, h.length * (s.variant === "natural" ? 16 : 6));
 			if (_.tube = V(new ae(b, x, t ? .007 : .011, 8, !1), l), _.tube.raycast = () => {}, r.add(_.tube), t) {
 				let e = u.y(Math.max(u.min, 0)), t = b.getPoints(x), n = new re([
 					new oe(t[0].x, e),
@@ -3610,6 +3612,7 @@ function zt(e, t) {
 		}
 	};
 }
+// src/components/charts/radar.ts
 var Bt = j((e) => {
 	let t = e.theme, n = new W(1, {
 		width: 320,
@@ -3651,7 +3654,7 @@ var Bt = j((e) => {
 			if (s[0]?.userData.key !== v) {
 				for (let e of s.splice(0)) n.remove(e);
 				for (let e = 1; e <= 4; e++) {
-					let r = Array.from({ length: g + 1 }, (t, n) => p(n % g, g, f * e / 4)), i = V(new ae(It(r, "linear"), g * 4, .0025, 4, !0), t.color.border);
+					let r = Array.from({ length: g + 1 }, (t, n) => p(n % g, g, f * e / 4)), i = V(new ae(jt(r, "linear"), g * 4, .0025, 4, !0), t.color.border);
 					i.raycast = () => {}, i.userData.key = v, s.push(i), n.add(i);
 				}
 				for (let e = 0; e < g; e++) {
@@ -3714,6 +3717,7 @@ var Bt = j((e) => {
 		}
 	};
 });
+// src/components/charts/slices.ts
 function Vt(e) {
 	let t = Array.isArray(e.values) ? e.values : [], n = B(e.labels);
 	return t.length && t.every((e) => e?.props) ? t.map((e) => e.props).map((e) => ({
@@ -3976,7 +3980,7 @@ var Wt = j((e) => {
 			min: 0,
 			max: 1
 		}, l = c(s.map((e) => e.x)), u = c(s.map((e) => e.y)), d = s.map((e) => e.z).filter((e) => e != null), f = d.length ? Math.max(...d.map(Math.abs), 1e-9) : 0;
-		r.setY(Mt(u.min, u.max)), r.setX(Mt(l.min, l.max).reverse(), "spread"), kt(n, t, 5, i);
+		r.setY(Nt(u.min, u.max)), r.setX(Nt(l.min, l.max).reverse(), "spread"), kt(n, t, 5, i);
 		let p = n.aspect, m = /* @__PURE__ */ new Set();
 		e.forEach((e, i) => {
 			let o = t.series[i % t.series.length];
@@ -5849,11 +5853,11 @@ var lr = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "
 			}
 		};
 	}),
-	BarChart: Nt,
+	BarChart: Pt,
 	LineChart: Lt,
 	AreaChart: Rt,
 	RadarChart: Bt,
-	HorizontalBarChart: Pt,
+	HorizontalBarChart: Ft,
 	Series: K,
 	PieChart: Wt,
 	RadialChart: Gt,
