@@ -22,3 +22,10 @@ describe("library spec", () => {
     expect(ours).toBe(theirs);
   });
 });
+
+describe("createXRLibrary", () => {
+  it("keeps the spec identical once 3D components are attached", async () => {
+    const { createXRLibrary } = await import("../src/library/create");
+    expect(createXRLibrary().toSpec()).toEqual(reactUi.openuiLibrary.toSpec());
+  });
+});

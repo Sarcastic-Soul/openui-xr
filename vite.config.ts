@@ -1,0 +1,113 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { defineConfig, type Plugin } from "vite";
+
+// The demo's live mode: POST /api/generate { prompt } streams OpenUI Lang from OpenUI Gateway.
+// The key stays on this server. It is read from THESYS_API_KEY, or from the env file named by
+// OPENUI_XR_ENV (default: ./.env.local), and never sent to the browser.
+const GATEWAY = "https://api.thesys.dev/v1/chat/completions";
+const MODEL = process.env.OPENUI_XR_MODEL ?? "google/gemini-4-hydrogen-free";
+
+function loadKey(): string | undefined {
+  if (process.env.THESYS_API_KEY) return process.env.THESYS_API_KEY;
+  const file = resolve(process.env.OPENUI_XR_ENV ?? ".env.local");
+  if (existsSync(file)) {
+    try {
+      process.loadEnvFile(file);
+    } catch {
+      // Not readable as an env file: live mode stays off.
+    }
+  }
+  return process.env.THESYS_API_KEY;
+}
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  return body;
+}
+
+function generate(): Plugin {
+  let systemPrompt: string | undefined;
+  return {
+    name: "openui-xr-generate",
+    configureServer(server) {
+      server.middlewares.use("/api/generate", async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method !== "POST") {
+          res.statusCode = 405;
+          return res.end();
+        }
+        const key = loadKey();
+        if (!key) {
+          res.statusCode = 503;
+          return res.end("Live mode needs THESYS_API_KEY on the demo server (see README).");
+        }
+        let prompt = "";
+        try {
+          prompt = String(JSON.parse(await readBody(req)).prompt ?? "").slice(0, 2000);
+        } catch {
+          res.statusCode = 400;
+          return res.end("Send JSON: { prompt }");
+        }
+        if (!systemPrompt) {
+          const mod = await server.ssrLoadModule("/src/server-prompt.ts");
+          systemPrompt = mod.systemPrompt() as string;
+        }
+        const upstream = await fetch(GATEWAY, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+          body: JSON.stringify({
+            model: MODEL,
+            stream: true,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: prompt },
+            ],
+          }),
+        }).catch((e: Error) => e);
+        if (upstream instanceof Error || !upstream.ok || !upstream.body) {
+          res.statusCode = 502;
+          const detail = upstream instanceof Error ? upstream.message : await upstream.text().catch(() => "");
+          return res.end(`Gateway error: ${detail.slice(0, 400)}`);
+        }
+        res.setHeader("content-type", "text/plain; charset=utf-8");
+        res.setHeader("x-model", MODEL);
+        // Server-sent events from the gateway: forward only the text.
+        const decoder = new TextDecoder();
+        let buffer = "";
+        for await (const chunk of upstream.body as unknown as AsyncIterable<Uint8Array>) {
+          buffer += decoder.decode(chunk, { stream: true });
+          let nl: number;
+          while ((nl = buffer.indexOf("\n")) >= 0) {
+            const line = buffer.slice(0, nl).trim();
+            buffer = buffer.slice(nl + 1);
+            if (!line.startsWith("data:")) continue;
+            const data = line.slice(5).trim();
+            if (data === "[DONE]") continue;
+            try {
+              const json = JSON.parse(data);
+              if (json.error) {
+                res.write(`\n// Gateway: ${json.error.message ?? "error"}\n`);
+                continue;
+              }
+              const text = json.choices?.[0]?.delta?.content;
+              if (text) res.write(text);
+            } catch {
+              // A partial or non-JSON line: skip it.
+            }
+          }
+        }
+        res.end();
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  root: "demo",
+  publicDir: "public",
+  plugins: [generate()],
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 4000 },
+  server: { port: 5199 },
+});

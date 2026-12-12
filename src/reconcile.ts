@@ -1,0 +1,274 @@
+// Turns the runtime's evaluated element tree into uikit objects and keeps them across chunks.
+//
+// Every element gets an ElementHost holding its component instance. A Slot renders a value
+// (element, text, array) into one container, keyed by position like react-lang's renderNode:
+// the same position and component type keep their 3D objects; a host whose element renders
+// the same (rendersSame), with nothing else changed, is skipped, so a streaming reply only
+// touches the elements that changed.
+import { isElementNode, resolveStateField, type ElementNode } from "@openuidev/lang-core";
+import { rendersSame, type RendererRuntime, type RendererView } from "@openuidev/lang-core/runtime";
+import { Component, Container, Text } from "@pmndrs/uikit";
+import type { XRTheme } from "./theme";
+import type { Slot, XRComponent, XRComponentInstance, XRContext, XRScope } from "./types";
+
+/** What hosts read from the renderer for the current pass. */
+export interface RenderCore {
+  readonly runtime: RendererRuntime;
+  readonly theme: XRTheme;
+  readonly components: (typeName: string) => XRComponent | undefined;
+  view: RendererView;
+  isStreaming: boolean;
+  /** Bumped when the store or queries notify: every element reads state again. */
+  epoch: number;
+  /** Schedule a pass (for invalidate()). */
+  requestRender(): void;
+}
+
+type Item = ElementHost | TextHost;
+
+const sameScope = (a: XRScope, b: XRScope) => {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+
+/** Flatten a value into the items a slot shows: elements and text (nested arrays are spread). */
+function flatten(value: unknown, out: unknown[] = []): unknown[] {
+  if (value == null || value === false) return out;
+  if (Array.isArray(value)) {
+    for (const v of value) flatten(v, out);
+    return out;
+  }
+  if (isElementNode(value) || typeof value === "string" || typeof value === "number" || value === true) out.push(value);
+  return out;
+}
+
+export class ChildSlot implements Slot {
+  private items: Item[] = [];
+  constructor(
+    private readonly core: RenderCore,
+    private readonly parent: Component,
+    private readonly parentScope: () => XRScope,
+  ) {}
+
+  get size() {
+    return this.items.length;
+  }
+
+  set(value: unknown, extra?: Partial<XRScope>): void {
+    const scope = extra ? { ...this.parentScope(), ...extra } : this.parentScope();
+    const values = flatten(value);
+    const next: Item[] = [];
+    let moved = false;
+    values.forEach((v, i) => {
+      const old = this.items[i];
+      if (isElementNode(v)) {
+        if (old instanceof ElementHost && old.typeName === v.typeName) {
+          old.sync(v, scope);
+          next.push(old);
+          return;
+        }
+        const host = new ElementHost(this.core, v, scope);
+        if (!host.object) {
+          // No component for this type: nothing to draw, keep the position empty.
+          next.push(host);
+          return;
+        }
+        next.push(host);
+        moved = true;
+        return;
+      }
+      const text = String(v);
+      if (old instanceof TextHost) {
+        old.set(text);
+        next.push(old);
+        return;
+      }
+      next.push(new TextHost(this.core, text));
+      moved = true;
+    });
+    for (let i = values.length; i < this.items.length; i++) this.items[i].dispose();
+    for (let i = 0; i < Math.min(values.length, this.items.length); i++) {
+      if (this.items[i] !== next[i]) {
+        this.items[i].dispose();
+        moved = true;
+      }
+    }
+    this.items = next;
+    if (moved) this.order();
+  }
+
+  /** Put the items' objects in the container in slot order (yoga lays out in child order). */
+  private order() {
+    const wanted = this.items.map((it) => it.object).filter((o): o is Component => !!o);
+    const current = this.parent.children.filter((c) => wanted.includes(c as Component));
+    if (current.length === wanted.length && current.every((c, i) => c === wanted[i])) return;
+    for (const o of wanted) if (o.parent === this.parent) this.parent.remove(o);
+    for (const o of wanted) this.parent.add(o);
+  }
+
+  clear(): void {
+    for (const it of this.items) it.dispose();
+    this.items = [];
+  }
+}
+
+class TextHost {
+  readonly object: Text;
+  private text: string;
+  constructor(core: RenderCore, text: string) {
+    this.text = text;
+    this.object = new Text({ text, color: core.theme.color.text, fontSize: core.theme.font.m, wordBreak: "break-word" });
+  }
+  set(text: string) {
+    if (text !== this.text) this.object.setProperties({ text: (this.text = text) });
+  }
+  dispose() {
+    disposeObject(this.object);
+  }
+}
+
+export class ElementHost {
+  readonly typeName: string;
+  readonly object: Component | undefined;
+  private instance: XRComponentInstance | undefined;
+  private node: ElementNode;
+  private good: ElementNode | null = null;
+  private scope: XRScope;
+  private seenEpoch = -1;
+  private seenStreaming: boolean | undefined;
+  private readonly ctx: XRContext;
+  private disposed = false;
+
+  constructor(
+    private readonly core: RenderCore,
+    node: ElementNode,
+    scope: XRScope,
+  ) {
+    this.typeName = node.typeName;
+    this.node = node;
+    this.scope = scope;
+    this.ctx = this.makeContext();
+    const factory = core.components(node.typeName);
+    if (!factory) return;
+    try {
+      this.instance = factory(this.ctx);
+      this.object = this.instance.object;
+    } catch (error) {
+      this.report(error);
+      return;
+    }
+    this.run(node);
+  }
+
+  /** A new chunk or pass: update unless nothing this element reads has changed. */
+  sync(node: ElementNode, scope: XRScope) {
+    if (this.disposed) return;
+    const same =
+      rendersSame(this.node, node) &&
+      sameScope(this.scope, scope) &&
+      this.seenEpoch === this.core.epoch &&
+      this.seenStreaming === this.core.isStreaming;
+    this.scope = scope;
+    if (!rendersSame(this.node, node)) this.node = node;
+    if (same) return;
+    this.run(this.node);
+  }
+
+  /** Update the instance; on a throw keep showing the last good element (React's boundary). */
+  private run(node: ElementNode) {
+    if (!this.instance) return;
+    this.seenEpoch = this.core.epoch;
+    this.seenStreaming = this.core.isStreaming;
+    try {
+      this.instance.update(node.props as Record<string, unknown>);
+      this.good = node;
+      this.core.runtime.setRenderError(this, null);
+    } catch (error) {
+      this.report(error);
+      if (this.good && this.good !== node) {
+        try {
+          this.instance.update(this.good.props as Record<string, unknown>);
+        } catch {
+          // The last good element fails too now (its state changed): leave what is drawn.
+        }
+      }
+    }
+  }
+
+  private report(error: unknown) {
+    this.core.runtime.setRenderError(this, { component: this.typeName, error });
+  }
+
+  private makeContext(): XRContext {
+    const host = this;
+    const core = this.core;
+    return {
+      get theme() {
+        return core.theme;
+      },
+      get view() {
+        return core.view;
+      },
+      get isStreaming() {
+        return core.isStreaming;
+      },
+      get scope() {
+        return host.scope;
+      },
+      get statementId() {
+        return host.node.statementId;
+      },
+      slot: (parent) => new ChildSlot(core, parent, () => host.scope),
+      stateField: (name, value) =>
+        resolveStateField(
+          name,
+          value,
+          core.view.store,
+          core.view.evaluationContext,
+          (field) => core.view.getFieldValue(host.scope.formName, field),
+          (field, next) => core.view.setFieldValue(host.scope.formName, host.typeName, field, next, true),
+        ),
+      triggerAction: (label, action) => {
+        void core.view.triggerAction(label, host.scope.formName, action as never);
+      },
+      applyDefault: (name, existingValue, defaultValue, componentType) =>
+        core.view.applyDefault({
+          formName: host.scope.formName,
+          componentType: componentType ?? host.typeName,
+          name,
+          existingValue,
+          defaultValue,
+        }),
+      invalidate: () => {
+        host.seenEpoch = -1;
+        core.requestRender();
+      },
+    };
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.core.runtime.setRenderError(this, null);
+    try {
+      this.instance?.dispose?.();
+    } finally {
+      if (this.object) disposeObject(this.object);
+    }
+  }
+}
+
+/** Detach a uikit object and release it and every uikit object inside it. */
+export function disposeObject(object: Component) {
+  object.removeFromParent();
+  // Collect first: dispose() changes the children lists traverse() walks.
+  const all: Component<any>[] = [];
+  object.traverse((o) => {
+    if (o instanceof Component) all.push(o);
+  });
+  for (const c of all.reverse()) c.dispose();
+}
+
+/** A plain column container (for components that need a dedicated slot container). */
+export const column = (props: ConstructorParameters<typeof Container>[0] = {}) =>
+  new Container({ flexDirection: "column", ...props });

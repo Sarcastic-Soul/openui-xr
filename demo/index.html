@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenUI XR</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <aside class="dock">
+      <header>
+        <b>OpenUI XR</b>
+        <span id="status" class="status">ready</span>
+      </header>
+      <label class="field">
+        <span>Ask the model</span>
+        <textarea id="prompt" rows="3" placeholder="Plan a 3 day trip to Lisbon with a budget table"></textarea>
+      </label>
+      <div class="row">
+        <button id="ask" class="primary">Ask (live)</button>
+        <button id="stop">Stop</button>
+      </div>
+      <label class="field">
+        <span>Or replay a saved answer</span>
+        <select id="sample"></select>
+      </label>
+      <div class="row">
+        <button id="replay">Replay</button>
+        <button id="vr" class="ghost">Enter VR (emulated)</button>
+      </div>
+      <pre id="code" class="code" aria-label="OpenUI Lang as it streams"></pre>
+    </aside>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

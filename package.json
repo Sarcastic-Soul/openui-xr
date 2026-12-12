@@ -19,6 +19,7 @@
   "dependencies": {
     "@openuidev/lang-core": "^1.3.0",
     "@phosphor-icons/core": "^2.1.1",
+    "@pmndrs/pointer-events": "^6.6.32",
     "@pmndrs/uikit": "^1.0.78",
     "@pmndrs/uikit-default": "^1.0.78",
     "three": "^0.187.0",

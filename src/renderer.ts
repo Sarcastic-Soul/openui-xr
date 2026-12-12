@@ -1,0 +1,152 @@
+// createXRRenderer: OpenUI Lang in, a uikit panel out, for any Three.js scene.
+//
+// The lang-core renderer runtime (@openuidev/lang-core/runtime) does the parsing, streaming,
+// evaluation, state, queries and actions, the same code the React, Vue and Svelte renderers use.
+// This file only wires its calls, the way packages/vue-lang/src/useRendererRuntime.ts does:
+//
+//   render     on every update() and after every store or query notification
+//   mount      after the first render (subscribe first, like Vue's onMounted)
+//   commit     right after each render is drawn
+//   unmount    dispose()
+import type { ActionEvent, Library, OpenUIError, ParseResult } from "@openuidev/lang-core";
+import { createRendererRuntime, type ToolProviderInput } from "@openuidev/lang-core/runtime";
+import { Container } from "@pmndrs/uikit";
+import { ChildSlot, disposeObject, type RenderCore } from "./reconcile";
+import { defaultTheme, type XRTheme } from "./theme";
+import type { XRComponent } from "./types";
+
+export interface XRRendererOptions {
+  /** A library whose components are XRComponents (createXRLibrary()). */
+  library: Library<XRComponent | null>;
+  theme?: XRTheme;
+  /** Panel width in uikit pixels (default 720). Height grows with the content. */
+  width?: number;
+  /** Meters per uikit pixel (default 0.0015: a 720 px panel is 1.08 m wide). */
+  pixelSize?: number;
+  /** Tallest the panel gets, in uikit pixels; longer answers scroll inside it. */
+  maxHeight?: number;
+  /** Tools for Query() and Mutation(): a function map or an MCP client. */
+  toolProvider?: ToolProviderInput | null;
+  /** State to restore: `$`-keys are bindings, other keys forms. */
+  initialState?: Record<string, unknown>;
+  onAction?: (event: ActionEvent) => void;
+  onStateUpdate?: (state: Record<string, unknown>) => void;
+  onError?: (errors: OpenUIError[]) => void;
+  onParseResult?: (result: ParseResult | null) => void;
+}
+
+export interface XRRenderer {
+  /** The panel: add it to your scene and place it. */
+  readonly object: Container;
+  /** Render the response so far. Call on every chunk, then once with isStreaming false. */
+  update(response: string | null, isStreaming: boolean): void;
+  /** Change the tool provider (a new query manager is built when it switches to or from null). */
+  setToolProvider(toolProvider: ToolProviderInput | null): void;
+  /** Advance layout and animations; call every frame with the time since the last one (ms). */
+  tick(deltaMs: number): void;
+  /** Refetch failed queries. */
+  retry(): void;
+  dispose(): void;
+}
+
+export function createXRRenderer(options: XRRendererOptions): XRRenderer {
+  const theme = options.theme ?? defaultTheme;
+  let toolProvider = options.toolProvider ?? null;
+  const runtime = createRendererRuntime({
+    library: options.library,
+    initialState: () => options.initialState,
+    toolProvider: () => toolProvider,
+    callbacks: () => ({
+      onAction: options.onAction,
+      onStateUpdate: options.onStateUpdate,
+      onError: options.onError,
+      onParseResult: options.onParseResult,
+    }),
+  });
+
+  const object = new Container({
+    width: options.width ?? 720,
+    pixelSize: options.pixelSize ?? 0.0015,
+    anchorY: "top",
+    flexDirection: "column",
+    padding: theme.space.xl,
+    gap: theme.space.l,
+    backgroundColor: theme.color.page,
+    borderRadius: theme.radius.l,
+    borderWidth: 1,
+    borderColor: theme.color.border,
+    ...(options.maxHeight ? { maxHeight: options.maxHeight, overflow: "scroll" as const, scrollbarColor: theme.color.border } : {}),
+  });
+
+  let response: string | null = null;
+  let streaming = false;
+  let mounted = false;
+  let disposed = false;
+  let scheduled = false;
+  let unsubscribe = () => {};
+
+  const first = runtime.render(null, false);
+  const core: RenderCore = {
+    runtime,
+    theme,
+    components: (typeName) => (options.library.components[typeName]?.component as XRComponent | null) ?? undefined,
+    view: first.view,
+    isStreaming: first.view.isStreaming,
+    epoch: 0,
+    requestRender: () => schedule(),
+  };
+  const slot = new ChildSlot(core, object, () => ({}));
+
+  function draw() {
+    if (disposed) return;
+    const { view, tree } = runtime.render(response, streaming);
+    core.view = view;
+    core.isStreaming = view.isStreaming;
+    slot.set(tree.root);
+    if (!mounted) {
+      mounted = true;
+      unsubscribe = runtime.subscribe(() => {
+        core.epoch++;
+        schedule();
+      });
+      runtime.mount();
+    }
+    runtime.commit();
+  }
+
+  function schedule() {
+    if (scheduled || disposed) return;
+    scheduled = true;
+    queueMicrotask(() => {
+      scheduled = false;
+      draw();
+    });
+  }
+
+  return {
+    object,
+    update(next, isStreaming) {
+      response = next;
+      streaming = isStreaming;
+      draw();
+    },
+    setToolProvider(next) {
+      toolProvider = next;
+      schedule();
+    },
+    tick(deltaMs) {
+      object.update(deltaMs);
+    },
+    retry() {
+      runtime.retry();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      unsubscribe();
+      runtime.unmount();
+      slot.clear();
+      disposeObject(object);
+    },
+  };
+}
