@@ -5,20 +5,20 @@ import { defineConfig, type Plugin } from "vite";
 
 // The demo's live mode: POST /api/generate { prompt, current? } streams OpenUI Lang from OpenUI
 // Gateway. With `current` (the program on screen) it asks for an edit-mode patch instead.
-// The key stays on this server. It is read from THESYS_API_KEY, or from the env file named by
-// OPENUI_XR_ENV (default: ./.env.local), and never sent to the browser.
-// Example: OPENUI_XR_ENV=../app/.env npm run dev
+// The key stays on this server: THESYS_API_KEY from the environment, or from .env.local or .env
+// in this folder (both gitignored). It is never sent to the browser.
 const GATEWAY = "https://api.thesys.dev/v1/chat/completions";
 const MODEL = process.env.OPENUI_XR_MODEL ?? "google/gemini-4-hydrogen-free";
 
 function loadKey(): string | undefined {
-  if (process.env.THESYS_API_KEY) return process.env.THESYS_API_KEY;
-  const file = resolve(process.env.OPENUI_XR_ENV ?? ".env.local");
-  if (existsSync(file)) {
+  for (const name of [".env.local", ".env"]) {
+    if (process.env.THESYS_API_KEY) break;
+    const file = resolve(import.meta.dirname, name);
+    if (!existsSync(file)) continue;
     try {
       process.loadEnvFile(file);
     } catch {
-      // Not readable as an env file: live mode stays off.
+      // Not readable as an env file: try the next one.
     }
   }
   return process.env.THESYS_API_KEY;
@@ -119,7 +119,8 @@ export default defineConfig({
   publicDir: "public",
   plugins: [generate()],
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 4000 },
-  server: { port: 5301, strictPort: true },
+  // PORT picks another port (the demo links in the README use the default).
+  server: { port: Number(process.env.PORT) || 5301, strictPort: true },
   // @iwer/devui ships its own three; use one copy.
   resolve: { dedupe: ["three"] },
 });

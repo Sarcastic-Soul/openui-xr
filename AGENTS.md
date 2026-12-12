@@ -7,9 +7,10 @@ track of the "Burn The Chat" OpenUI buildathon. Read README.md first.
 
 - `npm test`: vitest in Node, no browser. Must stay green.
 - `npm run typecheck`, `npm run build` (library into `dist/`), `npm run build:demo` (Vite demo).
-- `npm run dev`: demo on port 5301 (strict). Live mode needs the key, see below.
-- `node scripts/shot.mjs <url> <out.png> [waitMs] [js]`: screenshot with system Chrome
-  (swiftshader). Look at screenshots after visual changes; tests do not see layout.
+- `npm run dev`: demo on port 5301 (strict; `PORT` changes it). Live mode needs the key, see below.
+- `node scripts/shot.mjs <url|/path> <out.png> [waitMs] [js]`: screenshot with Playwright's
+  Chromium (`CHROME_PATH` for an installed Chrome). Look at screenshots after visual changes;
+  tests do not see layout.
 
 ## Rules
 
@@ -21,7 +22,8 @@ track of the "Burn The Chat" OpenUI buildathon. Read README.md first.
 - The OpenUI prompt must stay identical to react-ui's. Never edit `src/library/generated/` by
   hand: change `scripts/vendor-library.ts` and run `npm run vendor` (its argument is an openui clone at the
   `@openuidev/react-ui@0.20.3` tag). `test/library-spec.test.ts` checks the equality.
-- `THESYS_API_KEY` lives only in the dev server process (`vite.config.ts` route `/api/generate`).
+- `THESYS_API_KEY` comes from the environment or a gitignored `.env.local`/`.env` in this folder,
+  and lives only in the dev server process (`vite.config.ts` route `/api/generate`).
   Never print, log, commit or send it to the browser. Real model calls are rationed (a shared
   free allowance): build and test with `fixtures/*.oui` and the Replay button.
 - Icons are Phosphor only. No Lucide at runtime: `scripts/build-icons.ts` only reads Lucide's

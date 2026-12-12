@@ -12,7 +12,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join, relative, resolve } from "node:path";
 import { Node, Project, SyntaxKind, type SourceFile } from "ts-morph";
 
-const repo = resolve(process.argv[2] ?? "/tmp/oui-src/rui-0.20.3");
+// The argument: a clone of https://github.com/thesysdev/openui checked out at the
+// @openuidev/react-ui@0.20.3 tag.
+if (!process.argv[2]) {
+  console.error("usage: npm run vendor -- <path to an openui clone at tag @openuidev/react-ui@0.20.3>");
+  process.exit(1);
+}
+const repo = resolve(process.argv[2]);
 const src = join(repo, "packages/react-ui/src/genui-lib");
 const out = resolve(import.meta.dirname, "../src/library/generated");
 const pkg = JSON.parse(readFileSync(join(repo, "packages/react-ui/package.json"), "utf8"));

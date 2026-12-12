@@ -167,15 +167,16 @@ The other tests:
 
 ```bash
 npm install
-npm run dev            # http://localhost:5301
+npm run dev            # http://localhost:5301 (PORT=... for another port)
 ```
 
 - **Replay** streams a saved program with no model call. Pick one of the samples (dashboard, trip plan, booking form, shop, a recorded real model answer, a welcome card) and press Replay.
 - **Replay edit** (dashboard) streams a saved edit-mode reply into the answer on screen: a new title, a note and a stacked chart, with everything else kept.
-- **Ask (live)** sends your prompt to the OpenUI Gateway (`https://api.thesys.dev/v1`, model `google/gemini-4-hydrogen-free`) through a small route in the Vite dev server. The key stays in that server process and never reaches the browser. Copy `.env.example` to `.env.local` and fill in `THESYS_API_KEY`, or point at another env file:
+- **Ask (live)** sends your prompt to the OpenUI Gateway (`https://api.thesys.dev/v1`, model `google/gemini-4-hydrogen-free`) through a small route in the Vite dev server. The key stays in that server process and never reaches the browser. Get a key at [console.thesys.dev/keys](https://console.thesys.dev/keys), then either export it or put it in a gitignored env file:
 
   ```bash
-  OPENUI_XR_ENV=../app/.env npm run dev
+  cp .env.example .env.local   # then fill in THESYS_API_KEY
+  # or: THESYS_API_KEY=... npm run dev
   ```
 
   `OPENUI_XR_MODEL` picks another model.
@@ -193,7 +194,7 @@ Deep links make the recording repeatable: `?sample=<name>&autoplay` streams a sa
 4. `?sample=Bike%20comparison%20(recorded%20model%20answer)&autoplay`: a real model answer, replayed.
 5. Press **Enter VR** and click a button with the controller ray.
 
-`node scripts/shot.mjs <url> <out.png> [waitMs] [js]` takes a screenshot with the project's Playwright and the system Chrome.
+`node scripts/shot.mjs <url> <out.png> [waitMs] [js]` takes a screenshot with Playwright. It uses Playwright's own Chromium (`npx playwright install chromium` once); set `CHROME_PATH` to use an installed Chrome instead. A path like `/?sample=...` is resolved against `http://localhost:$PORT` (default 5301).
 
 ## Limits
 
