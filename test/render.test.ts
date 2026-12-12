@@ -26,3 +26,14 @@ btns = Buttons([Button("Go", null, "primary")])`;
     r.dispose();
   });
 });
+
+describe("chart axes", () => {
+  it("cuts value axes into four round steps", async () => {
+    const { fourSteps } = await import("../src/components/charts");
+    expect(fourSteps(0, 130)).toEqual({ min: 0, max: 160 });
+    expect(fourSteps(0, 2000)).toEqual({ min: 0, max: 2000 });
+    expect(fourSteps(0, 1200)).toEqual({ min: 0, max: 1200 });
+    expect(fourSteps(-30, 90)).toEqual({ min: -30, max: 90 });
+    expect(fourSteps(3.5, 4.9, false)).toEqual({ min: 3.5, max: 5.5 });
+  });
+});

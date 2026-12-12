@@ -38,6 +38,31 @@ export function niceCeil(v: number): number {
   return 10 * p;
 }
 
+const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+/**
+ * An axis from `lo` to `hi` cut into four round steps (axis labels and grid lines use four), so
+ * ticks read 0, 40, 80, 120, 160 rather than 0, 37.5, 75, 113, 150. `fromZero` keeps 0 as an end
+ * when the data does not cross it.
+ */
+export function fourSteps(lo: number, hi: number, fromZero = true): { min: number; max: number } {
+  if (fromZero) {
+    lo = Math.min(lo, 0);
+    hi = Math.max(hi, 0);
+  }
+  if (!(hi > lo)) hi = lo + 1;
+  let p = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4)));
+  for (let guard = 0; guard < 40; guard++) {
+    for (const m of STEPS) {
+      const step = m * p;
+      const min = Math.floor(lo / step + 1e-9) * step;
+      if (min + 4 * step >= hi - 1e-9) return { min: Object.is(min, -0) ? 0 : min, max: min + 4 * step };
+    }
+    p *= 10;
+  }
+  return { min: lo, max: hi };
+}
+
 export function fmtNum(v: number): string {
   if (!Number.isFinite(v)) return "";
   const a = Math.abs(v);
@@ -274,8 +299,7 @@ function domainOf(series: SeriesData[], n: number, stacked: boolean) {
       lo = Math.min(lo, neg);
     }
   }
-  const max = niceCeil(hi || 1);
-  const min = lo < 0 ? -niceCeil(-lo) : 0;
+  const { min, max } = fourSteps(lo, hi || 1);
   return { min, max, y: (v: number) => (v - min) / (max - min) };
 }
 
@@ -907,15 +931,7 @@ export const ScatterChart = defineXRComponent<{ datasets?: unknown; xLabel?: str
       }));
     const all = sets.flatMap((s) => s.points);
     // Fit each axis to the data on round steps (a rating axis should not start at 0).
-    const range = (vals: number[]) => {
-      if (!vals.length) return { min: 0, max: 1 };
-      const lo = Math.min(...vals);
-      const hi = Math.max(...vals);
-      const step = niceCeil((hi - lo || Math.abs(hi) || 1) / 4);
-      const min = Math.floor(lo / step) * step;
-      const max = Math.max(min + step, Math.ceil(hi / step) * step);
-      return { min: lo >= 0 && min < 0 ? 0 : min, max };
-    };
+    const range = (vals: number[]) => (vals.length ? fourSteps(Math.min(...vals), Math.max(...vals), false) : { min: 0, max: 1 });
     const xr = range(all.map((p) => p.x));
     const yr = range(all.map((p) => p.y));
     const zs = all.map((p) => p.z).filter((z): z is number => z != null);

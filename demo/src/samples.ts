@@ -9,6 +9,8 @@ export const SAMPLES: Record<string, string> = {
   "Trip plan (tabs, tables)": fixture("trip"),
   "Booking form": fixture("booking"),
   "Shop (cards)": fixture("shop"),
+  // A real google/gemini-4-hydrogen-free answer, saved from the live mode.
+  "Bike comparison (recorded model answer)": fixture("bikes-live"),
   "Welcome card": `root = Stack([card])
 card = Card([header, intro, sep, how, btns])
 header = CardHeader("OpenUI XR", "OpenUI Lang, drawn natively in 3D")
