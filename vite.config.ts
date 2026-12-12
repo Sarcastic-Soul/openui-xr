@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 // The demo's live mode: POST /api/generate { prompt } streams OpenUI Lang from OpenUI Gateway.
 // The key stays on this server. It is read from THESYS_API_KEY, or from the env file named by
 // OPENUI_XR_ENV (default: ./.env.local), and never sent to the browser.
+// Example: OPENUI_XR_ENV=../app/.env npm run dev
 const GATEWAY = "https://api.thesys.dev/v1/chat/completions";
 const MODEL = process.env.OPENUI_XR_MODEL ?? "google/gemini-4-hydrogen-free";
 
@@ -109,5 +110,5 @@ export default defineConfig({
   publicDir: "public",
   plugins: [generate()],
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 4000 },
-  server: { port: 5199 },
+  server: { port: 5301, strictPort: true },
 });

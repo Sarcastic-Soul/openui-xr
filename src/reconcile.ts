@@ -22,6 +22,8 @@ export interface RenderCore {
   epoch: number;
   /** Schedule a pass (for invalidate()). */
   requestRender(): void;
+  /** Per-frame callbacks (animations), run by the renderer's tick(). */
+  frames: Set<(deltaMs: number) => boolean | void>;
 }
 
 type Item = ElementHost | TextHost;
@@ -137,7 +139,7 @@ export class ElementHost {
   private seenEpoch = -1;
   private seenStreaming: boolean | undefined;
   private readonly ctx: XRContext;
-  private disposed = false;
+  disposed = false;
 
   constructor(
     private readonly core: RenderCore,
@@ -242,6 +244,14 @@ export class ElementHost {
       invalidate: () => {
         host.seenEpoch = -1;
         core.requestRender();
+      },
+      refresh: () => {
+        core.epoch++;
+        core.requestRender();
+      },
+      onFrame: (fn) => {
+        const wrapped = (delta: number) => (host.disposed ? false : fn(delta));
+        core.frames.add(wrapped);
       },
     };
   }

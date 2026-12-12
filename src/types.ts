@@ -42,6 +42,10 @@ export interface XRContext {
   applyDefault(name: string, existingValue: unknown, defaultValue: unknown, componentType?: string): void;
   /** Run update() again with the last props (local state such as an open tab changed). */
   invalidate(): void;
+  /** Every element reads its state again (e.g. a form's errors changed). */
+  refresh(): void;
+  /** Call `fn` every frame with the time since the last one (ms) until it returns false or the element goes. */
+  onFrame(fn: (deltaMs: number) => boolean | void): void;
 }
 
 export interface XRComponentInstance<P = Record<string, unknown>> {

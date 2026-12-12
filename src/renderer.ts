@@ -94,6 +94,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
     isStreaming: first.view.isStreaming,
     epoch: 0,
     requestRender: () => schedule(),
+    frames: new Set(),
   };
   const slot = new ChildSlot(core, object, () => ({}));
 
@@ -135,6 +136,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
       schedule();
     },
     tick(deltaMs) {
+      for (const fn of core.frames) if (fn(deltaMs) === false) core.frames.delete(fn);
       object.update(deltaMs);
     },
     retry() {
@@ -144,6 +146,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
       if (disposed) return;
       disposed = true;
       unsubscribe();
+      core.frames.clear();
       runtime.unmount();
       slot.clear();
       disposeObject(object);
