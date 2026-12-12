@@ -181,6 +181,8 @@ export class ElementHost {
 
   /** Update the instance; on a throw keep showing the last good element (React's boundary). */
   run(node: ElementNode) {
+    // Hosts and tests find an element's object by its statement (\`name = Button(...)\`).
+    if (this.object) this.object.userData.statementId = node.statementId;
     if (!this.instance) return;
     this.seenEpoch = this.core.epoch;
     this.seenStreaming = this.core.isStreaming;
@@ -231,7 +233,8 @@ export class ElementHost {
           core.view.store,
           core.view.evaluationContext,
           (field) => core.view.getFieldValue(host.scope.formName, field),
-          (field, next) => core.view.setFieldValue(host.scope.formName, host.typeName, field, next, true),
+          // As react-lang's useStateField: no componentType.
+          (field, next) => core.view.setFieldValue(host.scope.formName, undefined, field, next, true),
         ),
       triggerAction: (label, action) => {
         void core.view.triggerAction(label, host.scope.formName, action as never);

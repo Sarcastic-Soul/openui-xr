@@ -84,6 +84,7 @@ export class TextBox {
       backgroundColor: t.color.surface,
       cursor: "text",
     });
+    this.object.userData.textBox = this;
     const style = { ...textStyle(t, "body"), width: "100%" } as const;
     if (hasDom()) {
       const props = {
@@ -108,7 +109,22 @@ export class TextBox {
       this.object.add(this.fallback);
     }
   }
+  /**
+   * Enter text as a user would (focus, change, blur). For hosts that bring their own text entry,
+   * such as a VR keyboard, and for tests without a DOM. Found on \`object.userData.textBox\`.
+   */
+  type(text: string) {
+    if (this.disabled) return;
+    this.onFocus();
+    this.value = text;
+    this.input?.setProperties({ value: text });
+    this.fallback?.setProperties({ text, color: this.theme.color.text });
+    this.onChange(text);
+    this.onBlur(text);
+  }
+  private disabled = false;
   set(value: unknown, opts: { placeholder?: string; disabled?: boolean; type?: string; rows?: number }) {
+    this.disabled = !!opts.disabled;
     this.value = value == null ? "" : String(value);
     const type = opts.type === "password" ? "password" : opts.type === "number" ? "number" : "text";
     this.input?.setProperties({ value: this.value, placeholder: opts.placeholder ?? "", disabled: !!opts.disabled, type });

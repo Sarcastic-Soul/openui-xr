@@ -1,134 +1,68 @@
-// The interaction cases of the OpenUI spec (spec/fixtures/1.0), run through createXRRenderer.
-// Same steps and checks as lang-core's conformance.interactions.test.ts (its headless driver) and
-// react-lang's version (its <Renderer>): here the program is drawn as uikit objects, and clicks and
-// typing go to the handlers of the objects the renderer actually built.
+// The interaction cases of the OpenUI spec (spec/fixtures/1.0, level 2), run through
+// createXRRenderer. Same steps and checks as lang-core's conformance.interactions.test.ts and
+// react-lang's version: the program is drawn as uikit objects, and clicks and typing go to the
+// objects the renderer built (found by statement id).
+//
+// It runs twice: with react-lang's test Form/Input/Button ("stub"), and with this package's
+// standard Form, Input and Button ("real"). The real Input, like react-ui's (useStateField),
+// stores a form field without the componentType "input" that the spec's test Input sets, so the
+// real run ignores componentType in formState.
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
-import * as z from "zod/v4";
-import { createLibrary, defineAction, defineComponent, markReactive, type ActionEvent, type Library } from "@openuidev/lang-core";
-import { Container, Text } from "@pmndrs/uikit";
+import type { ActionEvent } from "@openuidev/lang-core";
+import { Component } from "@pmndrs/uikit";
 import type { Object3D } from "three";
-import { createXRRenderer, defineXRComponent, type XRComponent } from "../src";
+import { createXRRenderer } from "../src";
+import { dirs, FIXTURES, read, specLibrary, type StubHandle } from "./spec-library";
 
 type Dict = Record<string, unknown>;
-type Params = { properties?: Dict };
+type Variant = "stub" | "real";
 
-const FIXTURES = path.join(__dirname, "conformance/1.0");
-const read = (...p: string[]) => fs.readFileSync(path.join(FIXTURES, ...p), "utf8");
-const dirs = (...p: string[]) =>
-  fs
-    .readdirSync(path.join(FIXTURES, ...p), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name)
-    .sort();
-const spec = JSON.parse(read("library.json")) as {
-  root: string;
-  schema: { $defs: Record<string, Params>; actions?: Record<string, { params: Params }> };
-  components: Record<string, { signature: string; description: string }>;
-};
-
-// ─── XR components for the spec's test library ───
-
-// Handlers the test can reach, on the object each element built.
-interface Handle {
-  id: string | undefined;
-  click?: () => void;
-  type?: (text: string) => void;
-}
-const handle = (object: Object3D, h: Handle) => void (object.userData.oui = h);
-
-// As react-lang's test renderers: Form renders its children under its name, Input and Button
-// take events, any other component renders all its props.
-const generic: XRComponent = defineXRComponent((ctx) => {
-  const object = new Container({ flexDirection: "column" });
-  const children = ctx.slot(object);
-  return { object, update: (p) => children.set(Object.values(p)) };
-});
-
-const Form = defineXRComponent((ctx) => {
-  const object = new Container({ flexDirection: "column" });
-  const children = ctx.slot(object);
-  return { object, update: (p) => children.set(p.children, { formName: p.name as string }) };
-});
-
-const Input = defineXRComponent((ctx) => {
-  const object = new Text({ text: "" });
-  return {
-    object,
-    update(p) {
-      const name = p.name as string;
-      // useStateField: a bound $variable takes the plain value, a form field its componentType.
-      const field = ctx.stateField<string>(name, p.value);
-      object.setProperties({ text: String(field.value ?? p.placeholder ?? "") });
-      handle(object, {
-        id: ctx.statementId,
-        type: (text) =>
-          field.isReactive ? field.setValue(text) : ctx.view.setFieldValue(ctx.scope.formName, "input", name, text),
-      });
-    },
-  };
-});
-
-const Button = defineXRComponent((ctx) => {
-  const object = new Container({});
-  const label = new Text({ text: "" });
-  object.add(label);
-  return {
-    object,
-    update(p) {
-      label.setProperties({ text: String(p.label ?? "") });
-      handle(object, { id: ctx.statementId, click: () => ctx.triggerAction(String(p.label), p.action) });
-    },
-  };
-});
-
-const xrComponents: Record<string, XRComponent> = { Form, Input, Button };
-
-function props({ properties = {} }: Params, bindable = new Set<string>()) {
-  const shape = Object.keys(properties).map((key) => {
-    const s = z.any();
-    if (bindable.has(key)) markReactive(s);
-    return [key, s];
-  });
-  return z.object(Object.fromEntries(shape));
-}
-
-const library = {
-  ...createLibrary({
-    components: Object.entries(spec.components).map(([name, { signature, description }]) =>
-      defineComponent({
-        name,
-        description,
-        props: props(spec.schema.$defs[name], new Set([...signature.matchAll(/(\w+)\??: \$binding</g)].map((m) => m[1]))),
-        component: (xrComponents[name] ?? generic) as never,
-      }),
-    ),
-    actions: Object.entries(spec.schema.actions ?? {}).map(([name, a]) =>
-      defineAction({ name, description: "", params: props(a.params) }),
-    ) as never,
-    root: spec.root,
-  }),
-  toJSONSchema: () => spec.schema,
-} as unknown as Library<XRComponent | null>;
-
-// ─── Running a case ───
-
-function handles(root: Object3D) {
-  const out = new Map<string, Handle>();
+function byStatement(root: Object3D, id: string): Object3D | undefined {
+  let found: Object3D | undefined;
   root.traverse((o) => {
-    const h = o.userData.oui as Handle | undefined;
-    if (h?.id) out.set(h.id, h);
+    if (!found && o.userData.statementId === id) found = o;
   });
-  return out;
+  return found;
+}
+
+function handlerOf(variant: Variant, root: Object3D, id: string, kind: "click" | "type"): ((text: string) => void) | undefined {
+  const object = byStatement(root, id);
+  if (!object) return undefined;
+  if (variant === "stub") return (object.userData.stub as StubHandle | undefined)?.[kind];
+  if (kind === "type") {
+    const box = object.userData.textBox as { type(text: string): void } | undefined;
+    return box && ((text) => box.type(text));
+  }
+  // The real Button: the click handler uikit would call for a pointer.
+  for (let o: Object3D | null = object; o; o = o.parent) {
+    const onClick = o instanceof Component ? o.handlers.peek().onClick : undefined;
+    if (onClick) return () => onClick({ stopPropagation() {} } as never);
+  }
+  return undefined;
 }
 
 const json = (v: unknown) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 const same = (a: unknown, b: unknown) => isDeepStrictEqual(json(a), json(b));
 const str = JSON.stringify;
 
-async function runInteractions(program: string, { interactions: steps, expected }: { interactions: Dict[]; expected: Dict }) {
+/** formState without componentType (see the note at the top). */
+function withoutComponentType(v: unknown): unknown {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+  return Object.fromEntries(
+    Object.entries(v as Dict).map(([k, field]) => {
+      if (field && typeof field === "object" && "value" in (field as Dict)) {
+        const { componentType: _drop, ...rest } = field as Dict;
+        return [k, rest];
+      }
+      return [k, withoutComponentType(field)];
+    }),
+  );
+}
+
+async function runInteractions(variant: Variant, program: string, { interactions: steps, expected }: { interactions: Dict[]; expected: Dict }) {
   const events: Dict[] = [];
   const toolCalls: Dict[] = [];
   const tools: Record<string, (args: Dict) => Promise<unknown>> = {};
@@ -141,7 +75,7 @@ async function runInteractions(program: string, { interactions: steps, expected 
 
   const errors: string[] = [];
   const renderer = createXRRenderer({
-    library,
+    library: specLibrary(variant),
     toolProvider: tools,
     onAction: (e: ActionEvent) => events.push(e as unknown as Dict),
     onError: (list) => errors.push(...list.filter((e) => e.code === "render-error").map((e) => e.message)),
@@ -161,8 +95,7 @@ async function runInteractions(program: string, { interactions: steps, expected 
         continue;
       }
       const [id, text] = "type" in s ? (s.type as [string, string]) : [s.click as string, ""];
-      const h = handles(renderer.object).get(id);
-      const handler = "type" in s ? h?.type : h?.click;
+      const handler = handlerOf(variant, renderer.object, id, "type" in s ? "type" : "click");
       if (!handler) {
         diffs.push(`step ${i}: nothing rendered for ${id}`);
         break;
@@ -173,8 +106,10 @@ async function runInteractions(program: string, { interactions: steps, expected 
 
     // Each expected event is compared on the keys it lists; null means absent or null.
     const want = (expected.events as Dict[]) ?? [];
+    const norm = (key: string, v: unknown) => (variant === "real" && key === "formState" ? withoutComponentType(v) : v);
     const eventsOk =
-      want.length === events.length && want.every((w, k) => Object.entries(w).every(([key, v]) => same(v, events[k][key])));
+      want.length === events.length &&
+      want.every((w, k) => Object.entries(w).every(([key, v]) => same(norm(key, v), norm(key, events[k][key]))));
     if (!eventsOk) diffs.push(`events: expected ${str(want)}, got ${str(json(events))}`);
     for (const [key, v] of Object.entries((expected.state as Dict) ?? {})) {
       const got = renderer.view().store.get(key);
@@ -191,24 +126,24 @@ async function runInteractions(program: string, { interactions: steps, expected 
   return diffs;
 }
 
-// ─── Registration ───
-
 const cases = dirs().flatMap((area) =>
   dirs(area)
     .filter((name) => fs.existsSync(path.join(FIXTURES, area, name, "interactions.json")))
     .map((name) => [area, name] as const),
 );
 
-describe("OpenUI conformance fixtures (interactions), XR renderer", () => {
-  it("finds the interaction cases", () => {
-    expect(cases.length).toBe(12);
-  });
-
-  for (const [area, name] of cases) {
-    const id = `${area}/${name}#interactions`;
-    it(id, async () => {
-      const diffs = await runInteractions(read(area, name, "input.oui"), JSON.parse(read(area, name, "interactions.json")));
-      if (diffs.length) expect.fail(`${id}\n  ${diffs.join("\n  ")}`);
+for (const variant of ["stub", "real"] as const) {
+  describe(`OpenUI conformance, interactions, XR renderer (${variant} Form/Input/Button)`, () => {
+    it("finds the interaction cases", () => {
+      expect(cases.length).toBe(12);
     });
-  }
-});
+
+    for (const [area, name] of cases) {
+      const id = `${area}/${name}#interactions`;
+      it(id, async () => {
+        const diffs = await runInteractions(variant, read(area, name, "input.oui"), JSON.parse(read(area, name, "interactions.json")));
+        if (diffs.length) expect.fail(`${id}\n  ${diffs.join("\n  ")}`);
+      });
+    }
+  });
+}

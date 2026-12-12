@@ -8,8 +8,8 @@
 //   mount      after the first render (subscribe first, like Vue's onMounted)
 //   commit     right after each render is drawn
 //   unmount    dispose()
-import type { ActionEvent, Library, OpenUIError, ParseResult } from "@openuidev/lang-core";
-import { createRendererRuntime, type RendererView, type ToolProviderInput } from "@openuidev/lang-core/runtime";
+import { mergeStatements, type ActionEvent, type Library, type OpenUIError, type ParseResult } from "@openuidev/lang-core";
+import { createRendererRuntime, type RendererTree, type RendererView, type ToolProviderInput } from "@openuidev/lang-core/runtime";
 import { Container } from "@pmndrs/uikit";
 import { Group } from "three";
 import { interFull } from "./fonts";
@@ -44,6 +44,19 @@ export interface XRRenderer {
   readonly panel: Container;
   /** Render the response so far. Call on every chunk, then once with isStreaming false. */
   update(response: string | null, isStreaming: boolean): void;
+  /**
+   * Apply an edit-mode reply (a patch of changed statements) to the program on screen. Call on
+   * every chunk of the reply, then once with isStreaming false. Statements merge by name
+   * (lang-core's mergeStatements): same name replaces, a new name appends, \`name = null\` deletes,
+   * and what root no longer reaches is dropped. While streaming only whole lines of the patch are
+   * merged, so a statement is replaced once its new text is complete. Returns the merged program
+   * (keep it: it is the program the next edit applies to).
+   */
+  edit(patch: string, isStreaming: boolean): string;
+  /** The program on screen (after edits, the merged program). */
+  program(): string | null;
+  /** The last rendered element tree. */
+  tree(): RendererTree | null;
   /** The last rendered view: the state store, form values and query results. */
   view(): RendererView;
   /** Change the tool provider (a new query manager is built when it switches to or from null). */
@@ -93,6 +106,9 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
 
   let response: string | null = null;
   let streaming = false;
+  // The program an edit in progress applies to (null when no edit is streaming).
+  let editBase: string | null = null;
+  let lastTree: RendererTree | null = null;
   let mounted = false;
   let disposed = false;
   let scheduled = false;
@@ -123,6 +139,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
   function draw() {
     if (disposed) return;
     const { view, tree } = runtime.render(response, streaming);
+    lastTree = tree;
     core.view = view;
     core.isStreaming = view.isStreaming;
     slot.set(tree.root);
@@ -149,7 +166,21 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
   return {
     object,
     panel,
+    edit(patch, isStreaming) {
+      if (editBase === null) editBase = response ?? "";
+      // While streaming, merge whole lines only: a half-written statement would replace a whole one.
+      const ready = isStreaming ? patch.slice(0, patch.lastIndexOf("\n") + 1) : patch;
+      const merged = ready.trim() ? mergeStatements(editBase, ready) : editBase;
+      if (!isStreaming) editBase = null;
+      response = merged;
+      streaming = isStreaming;
+      draw();
+      return merged;
+    },
+    program: () => response,
+    tree: () => lastTree,
     update(next, isStreaming) {
+      editBase = null;
       response = next;
       streaming = isStreaming;
       draw();
