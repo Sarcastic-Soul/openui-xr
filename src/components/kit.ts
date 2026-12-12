@@ -117,8 +117,8 @@ export function buttonStyle(
       backgroundColor: tone,
       borderColor: tone,
       color: theme.color.accentText,
-      hover: disabled ? undefined : { opacity: 0.88 },
-      active: disabled ? undefined : { transformTranslateZ: 0 },
+      hover: disabled ? {} : { opacity: 0.88 },
+      active: disabled ? {} : { transformTranslateZ: 0 },
     };
   }
   if (variant === "secondary") {
@@ -127,8 +127,8 @@ export function buttonStyle(
       backgroundColor: theme.color.surface,
       borderColor: theme.color.border,
       color: destructive ? theme.color.danger : theme.color.text,
-      hover: disabled ? undefined : { backgroundColor: theme.color.sunk },
-      active: disabled ? undefined : { transformTranslateZ: 0 },
+      hover: disabled ? {} : { backgroundColor: theme.color.sunk },
+      active: disabled ? {} : { transformTranslateZ: 0 },
     };
   }
   return {
@@ -136,7 +136,7 @@ export function buttonStyle(
     backgroundColor: undefined,
     borderWidth: 0,
     color: destructive ? theme.color.danger : theme.color.accent,
-    hover: disabled ? undefined : { backgroundColor: theme.color.sunk },
+    hover: disabled ? {} : { backgroundColor: theme.color.sunk },
   };
 }
 

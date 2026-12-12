@@ -24,6 +24,8 @@ export interface RenderCore {
   requestRender(): void;
   /** Per-frame callbacks (animations), run by the renderer's tick(). */
   frames: Set<(deltaMs: number) => boolean | void>;
+  /** The panel (for portals). */
+  root: Container;
 }
 
 type Item = ElementHost | TextHost;
@@ -248,6 +250,11 @@ export class ElementHost {
       refresh: () => {
         core.epoch++;
         core.requestRender();
+      },
+      portal: (object) => {
+        object.setProperties({ positionType: "absolute", inset: 0 });
+        core.root.add(object);
+        return () => object.removeFromParent();
       },
       onFrame: (fn) => {
         const wrapped = (delta: number) => (host.disposed ? false : fn(delta));

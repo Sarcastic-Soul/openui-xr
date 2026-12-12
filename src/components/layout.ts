@@ -4,6 +4,7 @@ import { flexProps } from "../theme";
 import { defineXRComponent } from "../types";
 import { Label, buttonStyle, clickWhen, surface, surfaceStyle, type ButtonSize, type ButtonVariant, type TextRole } from "./kit";
 import { needsValidation } from "./actions";
+import { MarkdownView } from "./markdown";
 
 type Flex = { direction?: string; gap?: string; align?: string; justify?: string; wrap?: boolean };
 
@@ -55,11 +56,12 @@ const TEXT_ROLES: Record<string, TextRole> = {
 };
 
 export const TextContent = defineXRComponent<{ text: string; size?: string }>((ctx) => {
-  const label = new Label(ctx.theme, "body");
+  // "Supports markdown": the same view as MarkDownRenderer, in the size's text style.
+  const md = new MarkdownView(ctx.theme, "body");
   return {
-    object: label.object,
+    object: md.object,
     update(props) {
-      label.set(props.text, TEXT_ROLES[props.size ?? "default"] ?? "body");
+      md.set(props.text, TEXT_ROLES[props.size ?? "default"] ?? "body");
     },
   };
 });

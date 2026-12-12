@@ -28,24 +28,24 @@ const floor = new THREE.GridHelper(12, 24, "#4a433e", "#2e2926");
 scene.add(floor);
 
 const camera = new THREE.PerspectiveCamera(48, 1, 0.01, 60);
-camera.position.set(0.35, 1.45, 1.15);
+camera.position.set(0.25, 1.35, 0.95);
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 1.3, -0.8);
+controls.target.set(0, 1.35, -0.9);
 controls.enableDamping = true;
 
 // ─── OpenUI XR ──────────────────────────────────────────────────────────────
 const library = createXRLibrary();
 const panel = createXRRenderer({
   library,
-  width: 760,
-  maxHeight: 900,
+  width: 820,
+  maxHeight: new URLSearchParams(location.search).has("full") ? undefined : 1100,
   onAction: (event) => {
     status(`action: ${event.type} "${event.humanFriendlyMessage ?? ""}"`);
     console.info("[openui-xr] action", event);
   },
   onError: (errors) => errors.length && console.warn("[openui-xr]", errors),
 });
-panel.object.position.set(0, 1.95, -0.8);
+panel.object.position.set(0, 2.05, -0.9);
 scene.add(panel.object);
 
 const events = forwardHtmlEvents(canvas, () => camera, scene);

@@ -30,7 +30,7 @@ const ALIASES: Record<string, string> = {
   mail: "envelope", "mail-open": "envelope-open", inbox: "tray", send: "paper-plane-tilt",
   "message-square": "chat", "message-circle": "chat-circle", "messages-square": "chats",
   smile: "smiley", frown: "smiley-sad", meh: "smiley-meh", laugh: "smiley-wink",
-  "dollar-sign": "currency-dollar", "euro": "currency-eur", "pound-sterling": "currency-gbp",
+  "dollar-sign": "currency-dollar", "circle-dollar-sign": "currency-circle-dollar", "badge-cent": "currency-cent", "bitcoin": "currency-btc", "euro": "currency-eur", "pound-sterling": "currency-gbp",
   "indian-rupee": "currency-inr", "japanese-yen": "currency-jpy", "badge-dollar-sign": "currency-circle-dollar",
   settings: "gear", "settings-2": "gear-six", cog: "gear", search: "magnifying-glass",
   "alert-triangle": "warning", "triangle-alert": "warning", "alert-circle": "warning-circle",

@@ -11,6 +11,8 @@
 import type { ActionEvent, Library, OpenUIError, ParseResult } from "@openuidev/lang-core";
 import { createRendererRuntime, type ToolProviderInput } from "@openuidev/lang-core/runtime";
 import { Container } from "@pmndrs/uikit";
+import { Group } from "three";
+import { interFull } from "./fonts";
 import { ChildSlot, disposeObject, type RenderCore } from "./reconcile";
 import { defaultTheme, type XRTheme } from "./theme";
 import type { XRComponent } from "./types";
@@ -36,8 +38,10 @@ export interface XRRendererOptions {
 }
 
 export interface XRRenderer {
-  /** The panel: add it to your scene and place it. */
-  readonly object: Container;
+  /** Add this to your scene and place it (position, rotation, scale); the panel hangs from its top edge. */
+  readonly object: Group;
+  /** The uikit root panel inside `object` (keep it at the group's origin). */
+  readonly panel: Container;
   /** Render the response so far. Call on every chunk, then once with isStreaming false. */
   update(response: string | null, isStreaming: boolean): void;
   /** Change the tool provider (a new query manager is built when it switches to or from null). */
@@ -64,7 +68,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
     }),
   });
 
-  const object = new Container({
+  const panel = new Container({
     width: options.width ?? 720,
     pixelSize: options.pixelSize ?? 0.0015,
     anchorY: "top",
@@ -75,6 +79,9 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
     borderRadius: theme.radius.l,
     borderWidth: 1,
     borderColor: theme.color.border,
+    // Inter with accents, €, curly quotes and dashes (uikit's default atlas has 104 glyphs).
+    fontFamilies: { "inter-full": interFull },
+    fontFamily: "inter-full",
     ...(options.maxHeight ? { maxHeight: options.maxHeight, overflow: "scroll" as const, scrollbarColor: theme.color.border } : {}),
   });
 
@@ -95,8 +102,17 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
     epoch: 0,
     requestRender: () => schedule(),
     frames: new Set(),
+    root: panel,
   };
-  const slot = new ChildSlot(core, object, () => ({}));
+  // Content goes in an inner column that never shrinks: with maxHeight the panel scrolls instead
+  // of squeezing its children (uikit, like the web, lets column children shrink).
+  const content = new Container({ flexDirection: "column", gap: theme.space.l, flexShrink: 0, width: "100%" });
+  panel.add(content);
+  // uikit expects its root at the origin of a parent that carries the placement (its scroll
+  // clipping for 3D content is computed in the parent's space).
+  const object = new Group();
+  object.add(panel);
+  const slot = new ChildSlot(core, content, () => ({}));
 
   function draw() {
     if (disposed) return;
@@ -126,6 +142,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
 
   return {
     object,
+    panel,
     update(next, isStreaming) {
       response = next;
       streaming = isStreaming;
@@ -137,7 +154,7 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
     },
     tick(deltaMs) {
       for (const fn of core.frames) if (fn(deltaMs) === false) core.frames.delete(fn);
-      object.update(deltaMs);
+      panel.update(deltaMs);
     },
     retry() {
       runtime.retry();
@@ -149,7 +166,8 @@ export function createXRRenderer(options: XRRendererOptions): XRRenderer {
       core.frames.clear();
       runtime.unmount();
       slot.clear();
-      disposeObject(object);
+      disposeObject(panel);
+      object.removeFromParent();
     },
   };
 }

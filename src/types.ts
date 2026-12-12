@@ -44,6 +44,8 @@ export interface XRContext {
   invalidate(): void;
   /** Every element reads its state again (e.g. a form's errors changed). */
   refresh(): void;
+  /** Show `object` over the whole panel (dialogs); returns a function that takes it away. */
+  portal(object: Component): () => void;
   /** Call `fn` every frame with the time since the last one (ms) until it returns false or the element goes. */
   onFrame(fn: (deltaMs: number) => boolean | void): void;
 }
