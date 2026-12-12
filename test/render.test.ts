@@ -37,3 +37,70 @@ describe("chart axes", () => {
     expect(fourSteps(3.5, 4.9, false)).toEqual({ min: 3.5, max: 5.5 });
   });
 });
+
+describe("object identity across edits", () => {
+  const program = `root = Stack([a, b, c])
+a = Card([CardHeader("A", "first"), TextContent("Alpha")])
+b = Card([CardHeader("B", "second"), TextContent("Beta")])
+c = BarChart(["x", "y"], [Series("n", [1, 2])])`;
+  const uuids = (root: import("three").Object3D) => {
+    const out = new Set<string>();
+    root.traverse((o) => out.add(o.uuid));
+    return out;
+  };
+  const objectOf = (root: import("three").Object3D, id: string) => {
+    let found: import("three").Object3D | undefined;
+    root.traverse((o) => {
+      if (!found && o.userData.statementId === id) found = o;
+    });
+    return found!;
+  };
+  const setup = () => {
+    const r = createXRRenderer({ library: createXRLibrary() });
+    r.update(program, false);
+    return r;
+  };
+
+  for (const [where, root] of [
+    ["at the start", "root = Stack([x, a, b, c])"],
+    ["in the middle", "root = Stack([a, x, b, c])"],
+  ] as const) {
+    it(`keeps every object when a sibling is inserted ${where}`, () => {
+      const r = setup();
+      const before = uuids(r.object);
+      const [a, b, c] = ["a", "b", "c"].map((id) => objectOf(r.object, id));
+      r.edit(`x = TextContent("New")\n${root}`, false);
+      const after = uuids(r.object);
+      expect([...before].filter((u) => !after.has(u))).toEqual([]);
+      expect(["a", "b", "c"].map((id) => objectOf(r.object, id))).toEqual([a, b, c]);
+      expect(texts(r.object)).toContain("New");
+      r.dispose();
+    });
+  }
+
+  it("keeps the other objects when a sibling is deleted", () => {
+    const r = setup();
+    const gone = uuids(objectOf(r.object, "b"));
+    const before = uuids(r.object);
+    const [a, c] = ["a", "c"].map((id) => objectOf(r.object, id));
+    r.edit("root = Stack([a, c])", false);
+    const after = uuids(r.object);
+    expect([...before].filter((u) => !after.has(u) && !gone.has(u))).toEqual([]);
+    expect([...gone].some((u) => after.has(u))).toBe(false);
+    expect(objectOf(r.object, "a")).toBe(a);
+    expect(objectOf(r.object, "c")).toBe(c);
+    expect(texts(r.object)).not.toContain("Beta");
+    r.dispose();
+  });
+
+  it("keeps objects when siblings swap places", () => {
+    const r = setup();
+    const before = uuids(r.object);
+    r.edit("root = Stack([c, b, a])", false);
+    const after = uuids(r.object);
+    expect([...before].filter((u) => !after.has(u))).toEqual([]);
+    const order = objectOf(r.object, "root").children.map((o) => o.userData.statementId).filter(Boolean);
+    expect(order).toEqual(["c", "b", "a"]);
+    r.dispose();
+  });
+});

@@ -8,19 +8,24 @@ var se, ce = (e) => () => (se ??= import("./inter.js").then((e) => e.interFull))
 	medium: ce("medium"),
 	"semi-bold": ce("semi-bold"),
 	bold: ce("bold")
-}, ue = (e, t) => {
+};
+// src/reconcile.ts
+function ue(e) {
+	return e.statementId ? `s:${e.statementId}` : e.componentId ? `c:${e.componentId}` : `t:${e.typeName}`;
+}
+var de = (e, t) => {
 	let n = Object.keys(e);
 	return n.length === Object.keys(t).length && n.every((n) => e[n] === t[n]);
 };
-function de(e, t = []) {
+function fe(e, t = []) {
 	if (e == null || e === !1) return t;
 	if (Array.isArray(e)) {
-		for (let n of e) de(n, t);
+		for (let n of e) fe(n, t);
 		return t;
 	}
 	return (a(e) || typeof e == "string" || typeof e == "number" || e === !0) && t.push(e), t;
 }
-var fe = class {
+var pe = class {
 	core;
 	parent;
 	parentScope;
@@ -35,28 +40,26 @@ var fe = class {
 		let n = t ? {
 			...this.parentScope(),
 			...t
-		} : this.parentScope(), r = de(e), i = [], o = !1;
-		r.forEach((e, t) => {
-			let r = this.items[t];
+		} : this.parentScope(), r = fe(e), i = /* @__PURE__ */ new Map();
+		for (let e of this.items) i.set(e.key, e);
+		let o = /* @__PURE__ */ new Map(), s = [], c = r.length !== this.items.length;
+		for (let e of r) {
+			let t = a(e) ? ue(e) : "text", r = o.get(t) ?? 0;
+			o.set(t, r + 1);
+			let l = `${t}#${r}`, u = i.get(l);
 			if (a(e)) {
-				if (r instanceof me && r.typeName === e.typeName) {
-					r.sync(e, n), i.push(r);
-					return;
+				if (u instanceof he && u.typeName === e.typeName) {
+					i.delete(l), u.sync(e, n), s.push(u);
+					continue;
 				}
-				let t = new me(this.core, e, n);
-				if (!t.object) {
-					i.push(t);
-					return;
-				}
-				i.push(t), o = !0;
-				return;
+				s.push(new he(this.core, e, n, l)), c = !0;
+				continue;
 			}
-			let s = String(e);
-			r instanceof pe ? (r.set(s), i.push(r)) : (i.push(new pe(this.core, s)), o = !0);
-		});
-		for (let e = r.length; e < this.items.length; e++) this.items[e].dispose();
-		for (let e = 0; e < Math.min(r.length, this.items.length); e++) this.items[e] !== i[e] && (this.items[e].dispose(), o = !0);
-		this.items = i, o && this.order();
+			let d = String(e);
+			u instanceof me ? (i.delete(l), u.set(d), s.push(u)) : (s.push(new me(this.core, d, l)), c = !0);
+		}
+		for (let e of i.values()) e.dispose(), c = !0;
+		c ||= s.some((e, t) => e !== this.items[t]), this.items = s, c && this.order();
 	}
 	order() {
 		let e = this.items.map((e) => e.object).filter((e) => !!e), t = this.parent.children.filter((t) => e.includes(t));
@@ -69,11 +72,12 @@ var fe = class {
 		for (let e of this.items) e.dispose();
 		this.items = [];
 	}
-}, pe = class {
+}, me = class {
+	key;
 	object;
 	text;
-	constructor(e, t) {
-		this.text = t, this.object = new y({
+	constructor(e, t, n = "") {
+		this.key = n, this.text = t, this.object = new y({
 			text: t,
 			color: e.theme.color.text,
 			fontSize: e.theme.font.m,
@@ -86,8 +90,9 @@ var fe = class {
 	dispose() {
 		A(this.object);
 	}
-}, me = class {
+}, he = class {
 	core;
+	key;
 	typeName;
 	object;
 	instance;
@@ -99,12 +104,12 @@ var fe = class {
 	ctx;
 	disposed = !1;
 	pending = !1;
-	constructor(e, t, n) {
-		this.core = e, this.typeName = t.typeName, this.node = t, this.scope = n, this.ctx = this.makeContext();
-		let r = e.components(t.typeName);
-		if (r) {
+	constructor(e, t, n, r = "") {
+		this.core = e, this.key = r, this.typeName = t.typeName, this.node = t, this.scope = n, this.ctx = this.makeContext();
+		let i = e.components(t.typeName);
+		if (i) {
 			try {
-				this.instance = r(this.ctx), this.object = this.instance.object;
+				this.instance = i(this.ctx), this.object = this.instance.object;
 			} catch (e) {
 				this.report(e);
 				return;
@@ -114,7 +119,7 @@ var fe = class {
 	}
 	sync(e, t) {
 		if (this.disposed) return;
-		let n = f(this.node, e) && this.node.partial === e.partial && ue(this.scope, t) && this.seenEpoch === this.core.epoch && this.seenStreaming === this.core.isStreaming;
+		let n = f(this.node, e) && this.node.partial === e.partial && de(this.scope, t) && this.seenEpoch === this.core.epoch && this.seenStreaming === this.core.isStreaming;
 		this.scope = t, f(this.node, e) && this.node.partial === e.partial || (this.node = e), n || this.run(this.node);
 	}
 	run(e) {
@@ -156,7 +161,7 @@ var fe = class {
 			get statementId() {
 				return e.node.statementId;
 			},
-			slot: (n) => new fe(t, n, () => e.scope),
+			slot: (n) => new pe(t, n, () => e.scope),
 			stateField: (n, r) => l(n, r, t.view.store, t.view.evaluationContext, (n) => t.view.getFieldValue(e.scope.formName, n), (n, r) => t.view.setFieldValue(e.scope.formName, void 0, n, r, !0)),
 			triggerAction: (n, r) => {
 				t.view.triggerAction(n, e.scope.formName, r);
@@ -205,7 +210,7 @@ function A(e) {
 	for (let e of t.reverse()) e.dispose();
 }
 // src/theme.ts
-var he = {
+var ge = {
 	color: {
 		page: "#f4f1ea",
 		surface: "#fffdf8",
@@ -259,13 +264,13 @@ var he = {
 		control: 3,
 		popover: 24
 	}
-}, ge = (e, t, n = "m") => e.space[t ?? n] ?? e.space[n], _e = {
+}, _e = (e, t, n = "m") => e.space[t ?? n] ?? e.space[n], ve = {
 	start: "flex-start",
 	center: "center",
 	end: "flex-end",
 	stretch: "stretch",
 	baseline: "baseline"
-}, ve = {
+}, ye = {
 	start: "flex-start",
 	center: "center",
 	end: "flex-end",
@@ -273,20 +278,20 @@ var he = {
 	around: "space-around",
 	evenly: "space-evenly"
 };
-function ye(e, t, n = {}) {
-	let r = ge(e, t.gap);
+function be(e, t, n = {}) {
+	let r = _e(e, t.gap);
 	return {
 		flexDirection: t.direction || n.direction || "column",
 		flexWrap: t.wrap ? "wrap" : "no-wrap",
 		gapRow: r,
 		gapColumn: r,
-		alignItems: _e[t.align || n.align || "stretch"] ?? "stretch",
-		justifyContent: ve[t.justify || "start"] ?? "flex-start"
+		alignItems: ve[t.align || n.align || "stretch"] ?? "stretch",
+		justifyContent: ye[t.justify || "start"] ?? "flex-start"
 	};
 }
 // src/renderer.ts
-function be(e) {
-	let t = e.theme ?? he, n = e.toolProvider ?? null, r = d({
+function xe(e) {
+	let t = e.theme ?? ge, n = e.toolProvider ?? null, r = d({
 		library: e.library,
 		initialState: () => e.initialState,
 		toolProvider: () => n,
@@ -334,7 +339,7 @@ function be(e) {
 	i.add(v);
 	let y = new ee();
 	y.add(i);
-	let b = new fe(_, v, () => ({}));
+	let b = new pe(_, v, () => ({}));
 	function x() {
 		if (f) return;
 		let { view: e, tree: t } = r.render(a, o);
@@ -435,7 +440,7 @@ function M(e, t) {
 		};
 	}
 }
-function xe(e, t, n = "", r = {}) {
+function Se(e, t, n = "", r = {}) {
 	return new y({
 		...M(e, t),
 		text: n,
@@ -448,20 +453,20 @@ var N = class {
 	value;
 	role;
 	constructor(e, t, n = "", r = {}) {
-		this.theme = e, this.role = t, this.value = n, this.object = xe(e, t, n, r);
+		this.theme = e, this.role = t, this.value = n, this.object = Se(e, t, n, r);
 	}
 	set(e, t = this.role) {
 		let n = e == null ? "" : String(e);
 		t !== this.role && (this.role = t, this.object.setProperties(M(this.theme, t))), n !== this.value && this.object.setProperties({ text: this.value = n }), this.object.setProperties({ display: n ? "flex" : "none" });
 	}
 };
-function Se(e, t = "card", n = {}) {
+function Ce(e, t = "card", n = {}) {
 	return new m({
-		...Ce(e, t),
+		...we(e, t),
 		...n
 	});
 }
-function Ce(e, t) {
+function we(e, t) {
 	return t === "clear" ? {
 		backgroundColor: void 0,
 		borderWidth: 0,
@@ -483,7 +488,7 @@ function Ce(e, t) {
 		transformTranslateZ: e.lift.card
 	};
 }
-var we = {
+var Te = {
 	"extra-small": {
 		height: 26,
 		paddingX: 8,
@@ -506,7 +511,7 @@ var we = {
 	}
 };
 function P(e, t, n = !1, r = "medium", i = !1) {
-	let a = we[r] ?? we.medium, o = n ? e.color.danger : e.color.accent, s = {
+	let a = Te[r] ?? Te.medium, o = n ? e.color.danger : e.color.accent, s = {
 		height: a.height,
 		paddingX: a.paddingX,
 		borderRadius: e.radius.s,
@@ -543,7 +548,7 @@ function P(e, t, n = !1, r = "medium", i = !1) {
 		hover: i ? {} : { backgroundColor: e.color.sunk }
 	};
 }
-function Te(e, t) {
+function Ee(e, t) {
 	return (n) => {
 		n?.stopPropagation?.(), e() && t();
 	};
@@ -552,7 +557,7 @@ function F(e, t) {
 	if (!(e.partial || typeof t != "string")) return /^(https?:|data:|blob:|\/|\.\.?\/)/.test(t) ? t : void 0;
 }
 // src/components/fallback.ts
-function Ee(e) {
+function De(e) {
 	return j((t) => {
 		let n = new m({
 			flexDirection: "column",
@@ -578,7 +583,7 @@ function Ee(e) {
 	});
 }
 // src/library/generated/_shared/icons/categoryFallbacks.ts
-var De = {
+var Oe = {
 	accessibility: "accessibility",
 	account: "user",
 	animals: "cat",
@@ -622,7 +627,7 @@ var De = {
 	transportation: "car",
 	travel: "plane",
 	weather: "cloud"
-}, Oe = {
+}, ke = {
 	accessibility: "person-arms-spread",
 	"activity-square": "pulse",
 	activity: "pulse",
@@ -2324,8 +2329,8 @@ var De = {
 	zap: "lightning",
 	"zoom-in": "magnifying-glass-plus",
 	"zoom-out": "magnifying-glass-minus"
-}, ke = /* @__PURE__ */ new Set(/* @__PURE__ */ "acorn.address-book.address-book-tabs.air-traffic-control.airplane.airplane-in-flight.airplane-landing.airplane-takeoff.airplane-taxiing.airplane-tilt.airplay.alarm.alien.align-bottom.align-bottom-simple.align-center-horizontal.align-center-horizontal-simple.align-center-vertical.align-center-vertical-simple.align-left.align-left-simple.align-right.align-right-simple.align-top.align-top-simple.amazon-logo.ambulance.anchor.anchor-simple.android-logo.angle.angular-logo.aperture.app-store-logo.app-window.apple-logo.apple-podcasts-logo.approximate-equals.archive.armchair.arrow-arc-left.arrow-arc-right.arrow-bend-double-up-left.arrow-bend-double-up-right.arrow-bend-down-left.arrow-bend-down-right.arrow-bend-left-down.arrow-bend-left-up.arrow-bend-right-down.arrow-bend-right-up.arrow-bend-up-left.arrow-bend-up-right.arrow-circle-down.arrow-circle-down-left.arrow-circle-down-right.arrow-circle-left.arrow-circle-right.arrow-circle-up.arrow-circle-up-left.arrow-circle-up-right.arrow-clockwise.arrow-counter-clockwise.arrow-down.arrow-down-left.arrow-down-right.arrow-elbow-down-left.arrow-elbow-down-right.arrow-elbow-left.arrow-elbow-left-down.arrow-elbow-left-up.arrow-elbow-right.arrow-elbow-right-down.arrow-elbow-right-up.arrow-elbow-up-left.arrow-elbow-up-right.arrow-fat-down.arrow-fat-left.arrow-fat-line-down.arrow-fat-line-left.arrow-fat-line-right.arrow-fat-line-up.arrow-fat-lines-down.arrow-fat-lines-left.arrow-fat-lines-right.arrow-fat-lines-up.arrow-fat-right.arrow-fat-up.arrow-left.arrow-line-down.arrow-line-down-left.arrow-line-down-right.arrow-line-left.arrow-line-right.arrow-line-up.arrow-line-up-left.arrow-line-up-right.arrow-right.arrow-square-down.arrow-square-down-left.arrow-square-down-right.arrow-square-in.arrow-square-left.arrow-square-out.arrow-square-right.arrow-square-up.arrow-square-up-left.arrow-square-up-right.arrow-u-down-left.arrow-u-down-right.arrow-u-left-down.arrow-u-left-up.arrow-u-right-down.arrow-u-right-up.arrow-u-up-left.arrow-u-up-right.arrow-up.arrow-up-left.arrow-up-right.arrows-clockwise.arrows-counter-clockwise.arrows-down-up.arrows-horizontal.arrows-in.arrows-in-cardinal.arrows-in-line-horizontal.arrows-in-line-vertical.arrows-in-simple.arrows-left-right.arrows-merge.arrows-out.arrows-out-cardinal.arrows-out-line-horizontal.arrows-out-line-vertical.arrows-out-simple.arrows-split.arrows-vertical.article.article-medium.article-ny-times.asclepius.asterisk.asterisk-simple.at.atom.avocado.axe.baby.baby-carriage.backpack.backspace.bag.bag-simple.balloon.bandaids.bank.barbell.barcode.barn.barricade.baseball.baseball-cap.baseball-helmet.basket.basketball.bathtub.battery-charging.battery-charging-vertical.battery-empty.battery-full.battery-high.battery-low.battery-medium.battery-plus.battery-plus-vertical.battery-vertical-empty.battery-vertical-full.battery-vertical-high.battery-vertical-low.battery-vertical-medium.battery-warning.battery-warning-vertical.beach-ball.beanie.bed.beer-bottle.beer-stein.behance-logo.bell.bell-ringing.bell-simple.bell-simple-ringing.bell-simple-slash.bell-simple-z.bell-slash.bell-z.belt.bezier-curve.bicycle.binary.binoculars.biohazard.bird.blueprint.bluetooth.bluetooth-connected.bluetooth-slash.bluetooth-x.boat.bomb.bone.book.book-bookmark.book-open.book-open-text.book-open-user.bookmark.bookmark-simple.bookmarks.bookmarks-simple.books.boot.boules.bounding-box.bowl-food.bowl-steam.bowling-ball.box-arrow-down.box-arrow-up.boxing-glove.brackets-angle.brackets-curly.brackets-round.brackets-square.brain.brandy.bread.bridge.briefcase.briefcase-metal.broadcast.broom.browser.browsers.bug.bug-beetle.bug-droid.building.building-apartment.building-office.buildings.bulldozer.bus.butterfly.cable-car.cactus.cake.calculator.calendar.calendar-blank.calendar-check.calendar-dot.calendar-dots.calendar-heart.calendar-minus.calendar-plus.calendar-slash.calendar-star.calendar-x.call-bell.camera.camera-plus.camera-rotate.camera-slash.campfire.car.car-battery.car-profile.car-simple.cardholder.cards.cards-three.caret-circle-double-down.caret-circle-double-left.caret-circle-double-right.caret-circle-double-up.caret-circle-down.caret-circle-left.caret-circle-right.caret-circle-up.caret-circle-up-down.caret-double-down.caret-double-left.caret-double-right.caret-double-up.caret-down.caret-left.caret-line-down.caret-line-left.caret-line-right.caret-line-up.caret-right.caret-up.caret-up-down.carrot.cash-register.cassette-tape.castle-turret.cat.cell-signal-full.cell-signal-high.cell-signal-low.cell-signal-medium.cell-signal-none.cell-signal-slash.cell-signal-x.cell-tower.certificate.chair.chalkboard.chalkboard-simple.chalkboard-teacher.champagne.charging-station.chart-bar.chart-bar-horizontal.chart-donut.chart-line.chart-line-down.chart-line-up.chart-pie.chart-pie-slice.chart-polar.chart-scatter.chat.chat-centered.chat-centered-dots.chat-centered-slash.chat-centered-text.chat-circle.chat-circle-dots.chat-circle-slash.chat-circle-text.chat-dots.chat-slash.chat-teardrop.chat-teardrop-dots.chat-teardrop-slash.chat-teardrop-text.chat-text.chats.chats-circle.chats-teardrop.check.check-circle.check-fat.check-square.check-square-offset.checkerboard.checks.cheers.cheese.chef-hat.cherries.church.cigarette.cigarette-slash.circle.circle-dashed.circle-half.circle-half-tilt.circle-notch.circles-four.circles-three.circles-three-plus.circuitry.city.clipboard.clipboard-text.clock.clock-afternoon.clock-clockwise.clock-countdown.clock-counter-clockwise.clock-user.closed-captioning.cloud.cloud-arrow-down.cloud-arrow-up.cloud-check.cloud-fog.cloud-lightning.cloud-moon.cloud-rain.cloud-slash.cloud-snow.cloud-sun.cloud-warning.cloud-x.clover.club.coat-hanger.coda-logo.code.code-block.code-simple.codepen-logo.codesandbox-logo.coffee.coffee-bean.coin.coin-vertical.coins.columns.columns-plus-left.columns-plus-right.command.compass.compass-rose.compass-tool.computer-tower.confetti.contactless-payment.control.cookie.cooking-pot.copy.copy-simple.copyleft.copyright.corners-in.corners-out.couch.court-basketball.cow.cowboy-hat.cpu.crane.crane-tower.credit-card.cricket.crop.cross.crosshair.crosshair-simple.crown.crown-cross.crown-simple.cube.cube-focus.cube-transparent.currency-btc.currency-circle-dollar.currency-cny.currency-dollar.currency-dollar-simple.currency-eth.currency-eur.currency-gbp.currency-inr.currency-jpy.currency-krw.currency-kzt.currency-ngn.currency-rub.cursor.cursor-click.cursor-text.cylinder.database.desk.desktop.desktop-tower.detective.dev-to-logo.device-mobile.device-mobile-camera.device-mobile-slash.device-mobile-speaker.device-rotate.device-tablet.device-tablet-camera.device-tablet-speaker.devices.diamond.diamonds-four.dice-five.dice-four.dice-one.dice-six.dice-three.dice-two.disc.disco-ball.discord-logo.divide.dna.dog.door.door-open.dot.dot-outline.dots-nine.dots-six.dots-six-vertical.dots-three.dots-three-circle.dots-three-circle-vertical.dots-three-outline.dots-three-outline-vertical.dots-three-vertical.download.download-simple.dress.dresser.dribbble-logo.drone.drop.drop-half.drop-half-bottom.drop-simple.drop-slash.dropbox-logo.ear.ear-slash.egg.egg-crack.eject.eject-simple.elevator.empty.engine.envelope.envelope-open.envelope-simple.envelope-simple-open.equalizer.equals.eraser.escalator-down.escalator-up.exam.exclamation-mark.exclude.exclude-square.export.eye.eye-closed.eye-slash.eyedropper.eyedropper-sample.eyeglasses.eyes.face-mask.facebook-logo.factory.faders.faders-horizontal.fallout-shelter.fan.farm.fast-forward.fast-forward-circle.feather.fediverse-logo.figma-logo.file.file-archive.file-arrow-down.file-arrow-up.file-audio.file-c.file-c-sharp.file-cloud.file-code.file-cpp.file-css.file-csv.file-dashed.file-doc.file-html.file-image.file-ini.file-jpg.file-js.file-jsx.file-lock.file-magnifying-glass.file-md.file-minus.file-pdf.file-plus.file-png.file-ppt.file-py.file-rs.file-sql.file-svg.file-text.file-ts.file-tsx.file-txt.file-video.file-vue.file-x.file-xls.file-zip.files.film-reel.film-script.film-slate.film-strip.fingerprint.fingerprint-simple.finn-the-human.fire.fire-extinguisher.fire-simple.fire-truck.first-aid.first-aid-kit.fish.fish-simple.flag.flag-banner.flag-banner-fold.flag-checkered.flag-pennant.flame.flashlight.flask.flip-horizontal.flip-vertical.floppy-disk.floppy-disk-back.flow-arrow.flower.flower-lotus.flower-tulip.flying-saucer.folder.folder-dashed.folder-lock.folder-minus.folder-open.folder-plus.folder-simple.folder-simple-dashed.folder-simple-lock.folder-simple-minus.folder-simple-plus.folder-simple-star.folder-simple-user.folder-star.folder-user.folders.football.football-helmet.footprints.fork-knife.four-k.frame-corners.framer-logo.function.funnel.funnel-simple.funnel-simple-x.funnel-x.game-controller.garage.gas-can.gas-pump.gauge.gavel.gear.gear-fine.gear-six.gender-female.gender-intersex.gender-male.gender-neuter.gender-nonbinary.gender-transgender.ghost.gif.gift.git-branch.git-commit.git-diff.git-fork.git-merge.git-pull-request.github-logo.gitlab-logo.gitlab-logo-simple.globe.globe-hemisphere-east.globe-hemisphere-west.globe-simple.globe-simple-x.globe-stand.globe-x.goggles.golf.goodreads-logo.google-cardboard-logo.google-chrome-logo.google-drive-logo.google-logo.google-photos-logo.google-play-logo.google-podcasts-logo.gps.gps-fix.gps-slash.gradient.graduation-cap.grains.grains-slash.graph.graphics-card.greater-than.greater-than-or-equal.grid-four.grid-nine.guitar.hair-dryer.hamburger.hammer.hand.hand-arrow-down.hand-arrow-up.hand-coins.hand-deposit.hand-eye.hand-fist.hand-grabbing.hand-heart.hand-palm.hand-peace.hand-pointing.hand-soap.hand-swipe-left.hand-swipe-right.hand-tap.hand-waving.hand-withdraw.handbag.handbag-simple.hands-clapping.hands-praying.handshake.hard-drive.hard-drives.hard-hat.hash.hash-straight.head-circuit.headlights.headphones.headset.heart.heart-break.heart-half.heart-straight.heart-straight-break.heartbeat.hexagon.high-definition.high-heel.highlighter.highlighter-circle.hockey.hoodie.horse.hospital.hourglass.hourglass-high.hourglass-low.hourglass-medium.hourglass-simple.hourglass-simple-high.hourglass-simple-low.hourglass-simple-medium.house.house-line.house-simple.hurricane.ice-cream.identification-badge.identification-card.image.image-broken.image-square.images.images-square.infinity.info.instagram-logo.intersect.intersect-square.intersect-three.intersection.invoice.island.jar.jar-label.jeep.joystick.kanban.key.key-return.keyboard.keyhole.knife.ladder.ladder-simple.lamp.lamp-pendant.laptop.lasso.lastfm-logo.layout.leaf.lectern.lego.lego-smiley.less-than.less-than-or-equal.letter-circle-h.letter-circle-p.letter-circle-v.lifebuoy.lightbulb.lightbulb-filament.lighthouse.lightning.lightning-a.lightning-slash.line-segment.line-segments.line-vertical.link.link-break.link-simple.link-simple-break.link-simple-horizontal.link-simple-horizontal-break.linkedin-logo.linktree-logo.linux-logo.list.list-bullets.list-checks.list-dashes.list-heart.list-magnifying-glass.list-numbers.list-plus.list-star.lock.lock-key.lock-key-open.lock-laminated.lock-laminated-open.lock-open.lock-simple.lock-simple-open.lockers.log.magic-wand.magnet.magnet-straight.magnifying-glass.magnifying-glass-minus.magnifying-glass-plus.mailbox.map-pin.map-pin-area.map-pin-line.map-pin-plus.map-pin-simple.map-pin-simple-area.map-pin-simple-line.map-trifold.markdown-logo.marker-circle.martini.mask-happy.mask-sad.mastodon-logo.math-operations.matrix-logo.medal.medal-military.medium-logo.megaphone.megaphone-simple.member-of.memory.messenger-logo.meta-logo.meteor.metronome.microphone.microphone-slash.microphone-stage.microscope.microsoft-excel-logo.microsoft-outlook-logo.microsoft-powerpoint-logo.microsoft-teams-logo.microsoft-word-logo.minus.minus-circle.minus-square.money.money-wavy.monitor.monitor-arrow-up.monitor-play.moon.moon-stars.moped.moped-front.mosque.motorcycle.mountains.mouse.mouse-left-click.mouse-middle-click.mouse-right-click.mouse-scroll.mouse-simple.music-note.music-note-simple.music-notes.music-notes-minus.music-notes-plus.music-notes-simple.navigation-arrow.needle.network.network-slash.network-x.newspaper.newspaper-clipping.not-equals.not-member-of.not-subset-of.not-superset-of.notches.note.note-blank.note-pencil.notebook.notepad.notification.notion-logo.nuclear-plant.number-circle-eight.number-circle-five.number-circle-four.number-circle-nine.number-circle-one.number-circle-seven.number-circle-six.number-circle-three.number-circle-two.number-circle-zero.number-eight.number-five.number-four.number-nine.number-one.number-seven.number-six.number-square-eight.number-square-five.number-square-four.number-square-nine.number-square-one.number-square-seven.number-square-six.number-square-three.number-square-two.number-square-zero.number-three.number-two.number-zero.numpad.nut.ny-times-logo.octagon.office-chair.onigiri.open-ai-logo.option.orange.orange-slice.oven.package.paint-brush.paint-brush-broad.paint-brush-household.paint-bucket.paint-roller.palette.panorama.pants.paper-plane.paper-plane-right.paper-plane-tilt.paperclip.paperclip-horizontal.parachute.paragraph.parallelogram.park.password.path.patreon-logo.pause.pause-circle.paw-print.paypal-logo.peace.pen.pen-nib.pen-nib-straight.pencil.pencil-circle.pencil-line.pencil-ruler.pencil-simple.pencil-simple-line.pencil-simple-slash.pencil-slash.pentagon.pentagram.pepper.percent.person.person-arms-spread.person-simple.person-simple-bike.person-simple-circle.person-simple-hike.person-simple-run.person-simple-ski.person-simple-snowboard.person-simple-swim.person-simple-tai-chi.person-simple-throw.person-simple-walk.perspective.phone.phone-call.phone-disconnect.phone-incoming.phone-list.phone-outgoing.phone-pause.phone-plus.phone-slash.phone-transfer.phone-x.phosphor-logo.pi.piano-keys.picnic-table.picture-in-picture.piggy-bank.pill.ping-pong.pint-glass.pinterest-logo.pinwheel.pipe.pipe-wrench.pix-logo.pizza.placeholder.planet.plant.play.play-circle.play-pause.playlist.plug.plug-charging.plugs.plugs-connected.plus.plus-circle.plus-minus.plus-square.poker-chip.police-car.polygon.popcorn.popsicle.potted-plant.power.prescription.presentation.presentation-chart.printer.prohibit.prohibit-inset.projector-screen.projector-screen-chart.pulse.push-pin.push-pin-simple.push-pin-simple-slash.push-pin-slash.puzzle-piece.qr-code.question.question-mark.queue.quotes.rabbit.racquet.radical.radio.radio-button.radioactive.rainbow.rainbow-cloud.ranking.read-cv-logo.receipt.receipt-x.record.rectangle.rectangle-dashed.recycle.reddit-logo.repeat.repeat-once.replit-logo.resize.rewind.rewind-circle.road-horizon.robot.rocket.rocket-launch.rows.rows-plus-bottom.rows-plus-top.rss.rss-simple.rug.ruler.sailboat.scales.scan.scan-smiley.scissors.scooter.screencast.screwdriver.scribble.scribble-loop.scroll.seal.seal-check.seal-percent.seal-question.seal-warning.seat.seatbelt.security-camera.selection.selection-all.selection-background.selection-foreground.selection-inverse.selection-plus.selection-slash.shapes.share.share-fat.share-network.shield.shield-check.shield-checkered.shield-chevron.shield-plus.shield-slash.shield-star.shield-warning.shipping-container.shirt-folded.shooting-star.shopping-bag.shopping-bag-open.shopping-cart.shopping-cart-simple.shovel.shower.shrimp.shuffle.shuffle-angular.shuffle-simple.sidebar.sidebar-simple.sigma.sign-in.sign-out.signature.signpost.sim-card.siren.sketch-logo.skip-back.skip-back-circle.skip-forward.skip-forward-circle.skull.skype-logo.slack-logo.sliders.sliders-horizontal.slideshow.smiley.smiley-angry.smiley-blank.smiley-meh.smiley-melting.smiley-nervous.smiley-sad.smiley-sticker.smiley-wink.smiley-x-eyes.snapchat-logo.sneaker.sneaker-move.snowflake.soccer-ball.sock.solar-panel.solar-roof.sort-ascending.sort-descending.soundcloud-logo.spade.sparkle.speaker-hifi.speaker-high.speaker-low.speaker-none.speaker-simple-high.speaker-simple-low.speaker-simple-none.speaker-simple-slash.speaker-simple-x.speaker-slash.speaker-x.speedometer.sphere.spinner.spinner-ball.spinner-gap.spiral.split-horizontal.split-vertical.spotify-logo.spray-bottle.square.square-half.square-half-bottom.square-logo.square-split-horizontal.square-split-vertical.squares-four.stack.stack-minus.stack-overflow-logo.stack-plus.stack-simple.stairs.stamp.standard-definition.star.star-and-crescent.star-four.star-half.star-of-david.steam-logo.steering-wheel.steps.stethoscope.sticker.stool.stop.stop-circle.storefront.strategy.stripe-logo.student.subset-of.subset-proper-of.subtitles.subtitles-slash.subtract.subtract-square.subway.suitcase.suitcase-rolling.suitcase-simple.sun.sun-dim.sun-horizon.sunglasses.superset-of.superset-proper-of.swap.swatches.swimming-pool.sword.synagogue.syringe.t-shirt.table.tabs.tag.tag-chevron.tag-simple.target.taxi.tea-bag.telegram-logo.television.television-simple.tennis-ball.tent.terminal.terminal-window.test-tube.text-a-underline.text-aa.text-align-center.text-align-justify.text-align-left.text-align-right.text-b.text-columns.text-h.text-h-five.text-h-four.text-h-one.text-h-six.text-h-three.text-h-two.text-indent.text-italic.text-outdent.text-strikethrough.text-subscript.text-superscript.text-t.text-t-slash.text-underline.textbox.thermometer.thermometer-cold.thermometer-hot.thermometer-simple.threads-logo.three-d.thumbs-down.thumbs-up.ticket.tidal-logo.tiktok-logo.tilde.timer.tip-jar.tipi.tire.toggle-left.toggle-right.toilet.toilet-paper.toolbox.tooth.tornado.tote.tote-simple.towel.tractor.trademark.trademark-registered.traffic-cone.traffic-sign.traffic-signal.train.train-regional.train-simple.tram.translate.trash.trash-simple.tray.tray-arrow-down.tray-arrow-up.treasure-chest.tree.tree-evergreen.tree-palm.tree-structure.tree-view.trend-down.trend-up.triangle.triangle-dashed.trolley.trolley-suitcase.trophy.truck.truck-trailer.tumblr-logo.twitch-logo.twitter-logo.umbrella.umbrella-simple.union.unite.unite-square.upload.upload-simple.usb.user.user-check.user-circle.user-circle-check.user-circle-dashed.user-circle-gear.user-circle-minus.user-circle-plus.user-focus.user-gear.user-list.user-minus.user-plus.user-rectangle.user-sound.user-square.user-switch.users.users-four.users-three.van.vault.vector-three.vector-two.vibrate.video.video-camera.video-camera-slash.video-conference.vignette.vinyl-record.virtual-reality.virus.visor.voicemail.volleyball.wall.wallet.warehouse.warning.warning-circle.warning-diamond.warning-octagon.washing-machine.watch.wave-sawtooth.wave-sine.wave-square.wave-triangle.waveform.waveform-slash.waves.webcam.webcam-slash.webhooks-logo.wechat-logo.whatsapp-logo.wheelchair.wheelchair-motion.wifi-high.wifi-low.wifi-medium.wifi-none.wifi-slash.wifi-x.wind.windmill.windows-logo.wine.wrench.x.x-circle.x-logo.x-square.yarn.yin-yang.youtube-logo".split(".")), Ae = "record";
-function je(e) {
+}, Ae = /* @__PURE__ */ new Set(/* @__PURE__ */ "acorn.address-book.address-book-tabs.air-traffic-control.airplane.airplane-in-flight.airplane-landing.airplane-takeoff.airplane-taxiing.airplane-tilt.airplay.alarm.alien.align-bottom.align-bottom-simple.align-center-horizontal.align-center-horizontal-simple.align-center-vertical.align-center-vertical-simple.align-left.align-left-simple.align-right.align-right-simple.align-top.align-top-simple.amazon-logo.ambulance.anchor.anchor-simple.android-logo.angle.angular-logo.aperture.app-store-logo.app-window.apple-logo.apple-podcasts-logo.approximate-equals.archive.armchair.arrow-arc-left.arrow-arc-right.arrow-bend-double-up-left.arrow-bend-double-up-right.arrow-bend-down-left.arrow-bend-down-right.arrow-bend-left-down.arrow-bend-left-up.arrow-bend-right-down.arrow-bend-right-up.arrow-bend-up-left.arrow-bend-up-right.arrow-circle-down.arrow-circle-down-left.arrow-circle-down-right.arrow-circle-left.arrow-circle-right.arrow-circle-up.arrow-circle-up-left.arrow-circle-up-right.arrow-clockwise.arrow-counter-clockwise.arrow-down.arrow-down-left.arrow-down-right.arrow-elbow-down-left.arrow-elbow-down-right.arrow-elbow-left.arrow-elbow-left-down.arrow-elbow-left-up.arrow-elbow-right.arrow-elbow-right-down.arrow-elbow-right-up.arrow-elbow-up-left.arrow-elbow-up-right.arrow-fat-down.arrow-fat-left.arrow-fat-line-down.arrow-fat-line-left.arrow-fat-line-right.arrow-fat-line-up.arrow-fat-lines-down.arrow-fat-lines-left.arrow-fat-lines-right.arrow-fat-lines-up.arrow-fat-right.arrow-fat-up.arrow-left.arrow-line-down.arrow-line-down-left.arrow-line-down-right.arrow-line-left.arrow-line-right.arrow-line-up.arrow-line-up-left.arrow-line-up-right.arrow-right.arrow-square-down.arrow-square-down-left.arrow-square-down-right.arrow-square-in.arrow-square-left.arrow-square-out.arrow-square-right.arrow-square-up.arrow-square-up-left.arrow-square-up-right.arrow-u-down-left.arrow-u-down-right.arrow-u-left-down.arrow-u-left-up.arrow-u-right-down.arrow-u-right-up.arrow-u-up-left.arrow-u-up-right.arrow-up.arrow-up-left.arrow-up-right.arrows-clockwise.arrows-counter-clockwise.arrows-down-up.arrows-horizontal.arrows-in.arrows-in-cardinal.arrows-in-line-horizontal.arrows-in-line-vertical.arrows-in-simple.arrows-left-right.arrows-merge.arrows-out.arrows-out-cardinal.arrows-out-line-horizontal.arrows-out-line-vertical.arrows-out-simple.arrows-split.arrows-vertical.article.article-medium.article-ny-times.asclepius.asterisk.asterisk-simple.at.atom.avocado.axe.baby.baby-carriage.backpack.backspace.bag.bag-simple.balloon.bandaids.bank.barbell.barcode.barn.barricade.baseball.baseball-cap.baseball-helmet.basket.basketball.bathtub.battery-charging.battery-charging-vertical.battery-empty.battery-full.battery-high.battery-low.battery-medium.battery-plus.battery-plus-vertical.battery-vertical-empty.battery-vertical-full.battery-vertical-high.battery-vertical-low.battery-vertical-medium.battery-warning.battery-warning-vertical.beach-ball.beanie.bed.beer-bottle.beer-stein.behance-logo.bell.bell-ringing.bell-simple.bell-simple-ringing.bell-simple-slash.bell-simple-z.bell-slash.bell-z.belt.bezier-curve.bicycle.binary.binoculars.biohazard.bird.blueprint.bluetooth.bluetooth-connected.bluetooth-slash.bluetooth-x.boat.bomb.bone.book.book-bookmark.book-open.book-open-text.book-open-user.bookmark.bookmark-simple.bookmarks.bookmarks-simple.books.boot.boules.bounding-box.bowl-food.bowl-steam.bowling-ball.box-arrow-down.box-arrow-up.boxing-glove.brackets-angle.brackets-curly.brackets-round.brackets-square.brain.brandy.bread.bridge.briefcase.briefcase-metal.broadcast.broom.browser.browsers.bug.bug-beetle.bug-droid.building.building-apartment.building-office.buildings.bulldozer.bus.butterfly.cable-car.cactus.cake.calculator.calendar.calendar-blank.calendar-check.calendar-dot.calendar-dots.calendar-heart.calendar-minus.calendar-plus.calendar-slash.calendar-star.calendar-x.call-bell.camera.camera-plus.camera-rotate.camera-slash.campfire.car.car-battery.car-profile.car-simple.cardholder.cards.cards-three.caret-circle-double-down.caret-circle-double-left.caret-circle-double-right.caret-circle-double-up.caret-circle-down.caret-circle-left.caret-circle-right.caret-circle-up.caret-circle-up-down.caret-double-down.caret-double-left.caret-double-right.caret-double-up.caret-down.caret-left.caret-line-down.caret-line-left.caret-line-right.caret-line-up.caret-right.caret-up.caret-up-down.carrot.cash-register.cassette-tape.castle-turret.cat.cell-signal-full.cell-signal-high.cell-signal-low.cell-signal-medium.cell-signal-none.cell-signal-slash.cell-signal-x.cell-tower.certificate.chair.chalkboard.chalkboard-simple.chalkboard-teacher.champagne.charging-station.chart-bar.chart-bar-horizontal.chart-donut.chart-line.chart-line-down.chart-line-up.chart-pie.chart-pie-slice.chart-polar.chart-scatter.chat.chat-centered.chat-centered-dots.chat-centered-slash.chat-centered-text.chat-circle.chat-circle-dots.chat-circle-slash.chat-circle-text.chat-dots.chat-slash.chat-teardrop.chat-teardrop-dots.chat-teardrop-slash.chat-teardrop-text.chat-text.chats.chats-circle.chats-teardrop.check.check-circle.check-fat.check-square.check-square-offset.checkerboard.checks.cheers.cheese.chef-hat.cherries.church.cigarette.cigarette-slash.circle.circle-dashed.circle-half.circle-half-tilt.circle-notch.circles-four.circles-three.circles-three-plus.circuitry.city.clipboard.clipboard-text.clock.clock-afternoon.clock-clockwise.clock-countdown.clock-counter-clockwise.clock-user.closed-captioning.cloud.cloud-arrow-down.cloud-arrow-up.cloud-check.cloud-fog.cloud-lightning.cloud-moon.cloud-rain.cloud-slash.cloud-snow.cloud-sun.cloud-warning.cloud-x.clover.club.coat-hanger.coda-logo.code.code-block.code-simple.codepen-logo.codesandbox-logo.coffee.coffee-bean.coin.coin-vertical.coins.columns.columns-plus-left.columns-plus-right.command.compass.compass-rose.compass-tool.computer-tower.confetti.contactless-payment.control.cookie.cooking-pot.copy.copy-simple.copyleft.copyright.corners-in.corners-out.couch.court-basketball.cow.cowboy-hat.cpu.crane.crane-tower.credit-card.cricket.crop.cross.crosshair.crosshair-simple.crown.crown-cross.crown-simple.cube.cube-focus.cube-transparent.currency-btc.currency-circle-dollar.currency-cny.currency-dollar.currency-dollar-simple.currency-eth.currency-eur.currency-gbp.currency-inr.currency-jpy.currency-krw.currency-kzt.currency-ngn.currency-rub.cursor.cursor-click.cursor-text.cylinder.database.desk.desktop.desktop-tower.detective.dev-to-logo.device-mobile.device-mobile-camera.device-mobile-slash.device-mobile-speaker.device-rotate.device-tablet.device-tablet-camera.device-tablet-speaker.devices.diamond.diamonds-four.dice-five.dice-four.dice-one.dice-six.dice-three.dice-two.disc.disco-ball.discord-logo.divide.dna.dog.door.door-open.dot.dot-outline.dots-nine.dots-six.dots-six-vertical.dots-three.dots-three-circle.dots-three-circle-vertical.dots-three-outline.dots-three-outline-vertical.dots-three-vertical.download.download-simple.dress.dresser.dribbble-logo.drone.drop.drop-half.drop-half-bottom.drop-simple.drop-slash.dropbox-logo.ear.ear-slash.egg.egg-crack.eject.eject-simple.elevator.empty.engine.envelope.envelope-open.envelope-simple.envelope-simple-open.equalizer.equals.eraser.escalator-down.escalator-up.exam.exclamation-mark.exclude.exclude-square.export.eye.eye-closed.eye-slash.eyedropper.eyedropper-sample.eyeglasses.eyes.face-mask.facebook-logo.factory.faders.faders-horizontal.fallout-shelter.fan.farm.fast-forward.fast-forward-circle.feather.fediverse-logo.figma-logo.file.file-archive.file-arrow-down.file-arrow-up.file-audio.file-c.file-c-sharp.file-cloud.file-code.file-cpp.file-css.file-csv.file-dashed.file-doc.file-html.file-image.file-ini.file-jpg.file-js.file-jsx.file-lock.file-magnifying-glass.file-md.file-minus.file-pdf.file-plus.file-png.file-ppt.file-py.file-rs.file-sql.file-svg.file-text.file-ts.file-tsx.file-txt.file-video.file-vue.file-x.file-xls.file-zip.files.film-reel.film-script.film-slate.film-strip.fingerprint.fingerprint-simple.finn-the-human.fire.fire-extinguisher.fire-simple.fire-truck.first-aid.first-aid-kit.fish.fish-simple.flag.flag-banner.flag-banner-fold.flag-checkered.flag-pennant.flame.flashlight.flask.flip-horizontal.flip-vertical.floppy-disk.floppy-disk-back.flow-arrow.flower.flower-lotus.flower-tulip.flying-saucer.folder.folder-dashed.folder-lock.folder-minus.folder-open.folder-plus.folder-simple.folder-simple-dashed.folder-simple-lock.folder-simple-minus.folder-simple-plus.folder-simple-star.folder-simple-user.folder-star.folder-user.folders.football.football-helmet.footprints.fork-knife.four-k.frame-corners.framer-logo.function.funnel.funnel-simple.funnel-simple-x.funnel-x.game-controller.garage.gas-can.gas-pump.gauge.gavel.gear.gear-fine.gear-six.gender-female.gender-intersex.gender-male.gender-neuter.gender-nonbinary.gender-transgender.ghost.gif.gift.git-branch.git-commit.git-diff.git-fork.git-merge.git-pull-request.github-logo.gitlab-logo.gitlab-logo-simple.globe.globe-hemisphere-east.globe-hemisphere-west.globe-simple.globe-simple-x.globe-stand.globe-x.goggles.golf.goodreads-logo.google-cardboard-logo.google-chrome-logo.google-drive-logo.google-logo.google-photos-logo.google-play-logo.google-podcasts-logo.gps.gps-fix.gps-slash.gradient.graduation-cap.grains.grains-slash.graph.graphics-card.greater-than.greater-than-or-equal.grid-four.grid-nine.guitar.hair-dryer.hamburger.hammer.hand.hand-arrow-down.hand-arrow-up.hand-coins.hand-deposit.hand-eye.hand-fist.hand-grabbing.hand-heart.hand-palm.hand-peace.hand-pointing.hand-soap.hand-swipe-left.hand-swipe-right.hand-tap.hand-waving.hand-withdraw.handbag.handbag-simple.hands-clapping.hands-praying.handshake.hard-drive.hard-drives.hard-hat.hash.hash-straight.head-circuit.headlights.headphones.headset.heart.heart-break.heart-half.heart-straight.heart-straight-break.heartbeat.hexagon.high-definition.high-heel.highlighter.highlighter-circle.hockey.hoodie.horse.hospital.hourglass.hourglass-high.hourglass-low.hourglass-medium.hourglass-simple.hourglass-simple-high.hourglass-simple-low.hourglass-simple-medium.house.house-line.house-simple.hurricane.ice-cream.identification-badge.identification-card.image.image-broken.image-square.images.images-square.infinity.info.instagram-logo.intersect.intersect-square.intersect-three.intersection.invoice.island.jar.jar-label.jeep.joystick.kanban.key.key-return.keyboard.keyhole.knife.ladder.ladder-simple.lamp.lamp-pendant.laptop.lasso.lastfm-logo.layout.leaf.lectern.lego.lego-smiley.less-than.less-than-or-equal.letter-circle-h.letter-circle-p.letter-circle-v.lifebuoy.lightbulb.lightbulb-filament.lighthouse.lightning.lightning-a.lightning-slash.line-segment.line-segments.line-vertical.link.link-break.link-simple.link-simple-break.link-simple-horizontal.link-simple-horizontal-break.linkedin-logo.linktree-logo.linux-logo.list.list-bullets.list-checks.list-dashes.list-heart.list-magnifying-glass.list-numbers.list-plus.list-star.lock.lock-key.lock-key-open.lock-laminated.lock-laminated-open.lock-open.lock-simple.lock-simple-open.lockers.log.magic-wand.magnet.magnet-straight.magnifying-glass.magnifying-glass-minus.magnifying-glass-plus.mailbox.map-pin.map-pin-area.map-pin-line.map-pin-plus.map-pin-simple.map-pin-simple-area.map-pin-simple-line.map-trifold.markdown-logo.marker-circle.martini.mask-happy.mask-sad.mastodon-logo.math-operations.matrix-logo.medal.medal-military.medium-logo.megaphone.megaphone-simple.member-of.memory.messenger-logo.meta-logo.meteor.metronome.microphone.microphone-slash.microphone-stage.microscope.microsoft-excel-logo.microsoft-outlook-logo.microsoft-powerpoint-logo.microsoft-teams-logo.microsoft-word-logo.minus.minus-circle.minus-square.money.money-wavy.monitor.monitor-arrow-up.monitor-play.moon.moon-stars.moped.moped-front.mosque.motorcycle.mountains.mouse.mouse-left-click.mouse-middle-click.mouse-right-click.mouse-scroll.mouse-simple.music-note.music-note-simple.music-notes.music-notes-minus.music-notes-plus.music-notes-simple.navigation-arrow.needle.network.network-slash.network-x.newspaper.newspaper-clipping.not-equals.not-member-of.not-subset-of.not-superset-of.notches.note.note-blank.note-pencil.notebook.notepad.notification.notion-logo.nuclear-plant.number-circle-eight.number-circle-five.number-circle-four.number-circle-nine.number-circle-one.number-circle-seven.number-circle-six.number-circle-three.number-circle-two.number-circle-zero.number-eight.number-five.number-four.number-nine.number-one.number-seven.number-six.number-square-eight.number-square-five.number-square-four.number-square-nine.number-square-one.number-square-seven.number-square-six.number-square-three.number-square-two.number-square-zero.number-three.number-two.number-zero.numpad.nut.ny-times-logo.octagon.office-chair.onigiri.open-ai-logo.option.orange.orange-slice.oven.package.paint-brush.paint-brush-broad.paint-brush-household.paint-bucket.paint-roller.palette.panorama.pants.paper-plane.paper-plane-right.paper-plane-tilt.paperclip.paperclip-horizontal.parachute.paragraph.parallelogram.park.password.path.patreon-logo.pause.pause-circle.paw-print.paypal-logo.peace.pen.pen-nib.pen-nib-straight.pencil.pencil-circle.pencil-line.pencil-ruler.pencil-simple.pencil-simple-line.pencil-simple-slash.pencil-slash.pentagon.pentagram.pepper.percent.person.person-arms-spread.person-simple.person-simple-bike.person-simple-circle.person-simple-hike.person-simple-run.person-simple-ski.person-simple-snowboard.person-simple-swim.person-simple-tai-chi.person-simple-throw.person-simple-walk.perspective.phone.phone-call.phone-disconnect.phone-incoming.phone-list.phone-outgoing.phone-pause.phone-plus.phone-slash.phone-transfer.phone-x.phosphor-logo.pi.piano-keys.picnic-table.picture-in-picture.piggy-bank.pill.ping-pong.pint-glass.pinterest-logo.pinwheel.pipe.pipe-wrench.pix-logo.pizza.placeholder.planet.plant.play.play-circle.play-pause.playlist.plug.plug-charging.plugs.plugs-connected.plus.plus-circle.plus-minus.plus-square.poker-chip.police-car.polygon.popcorn.popsicle.potted-plant.power.prescription.presentation.presentation-chart.printer.prohibit.prohibit-inset.projector-screen.projector-screen-chart.pulse.push-pin.push-pin-simple.push-pin-simple-slash.push-pin-slash.puzzle-piece.qr-code.question.question-mark.queue.quotes.rabbit.racquet.radical.radio.radio-button.radioactive.rainbow.rainbow-cloud.ranking.read-cv-logo.receipt.receipt-x.record.rectangle.rectangle-dashed.recycle.reddit-logo.repeat.repeat-once.replit-logo.resize.rewind.rewind-circle.road-horizon.robot.rocket.rocket-launch.rows.rows-plus-bottom.rows-plus-top.rss.rss-simple.rug.ruler.sailboat.scales.scan.scan-smiley.scissors.scooter.screencast.screwdriver.scribble.scribble-loop.scroll.seal.seal-check.seal-percent.seal-question.seal-warning.seat.seatbelt.security-camera.selection.selection-all.selection-background.selection-foreground.selection-inverse.selection-plus.selection-slash.shapes.share.share-fat.share-network.shield.shield-check.shield-checkered.shield-chevron.shield-plus.shield-slash.shield-star.shield-warning.shipping-container.shirt-folded.shooting-star.shopping-bag.shopping-bag-open.shopping-cart.shopping-cart-simple.shovel.shower.shrimp.shuffle.shuffle-angular.shuffle-simple.sidebar.sidebar-simple.sigma.sign-in.sign-out.signature.signpost.sim-card.siren.sketch-logo.skip-back.skip-back-circle.skip-forward.skip-forward-circle.skull.skype-logo.slack-logo.sliders.sliders-horizontal.slideshow.smiley.smiley-angry.smiley-blank.smiley-meh.smiley-melting.smiley-nervous.smiley-sad.smiley-sticker.smiley-wink.smiley-x-eyes.snapchat-logo.sneaker.sneaker-move.snowflake.soccer-ball.sock.solar-panel.solar-roof.sort-ascending.sort-descending.soundcloud-logo.spade.sparkle.speaker-hifi.speaker-high.speaker-low.speaker-none.speaker-simple-high.speaker-simple-low.speaker-simple-none.speaker-simple-slash.speaker-simple-x.speaker-slash.speaker-x.speedometer.sphere.spinner.spinner-ball.spinner-gap.spiral.split-horizontal.split-vertical.spotify-logo.spray-bottle.square.square-half.square-half-bottom.square-logo.square-split-horizontal.square-split-vertical.squares-four.stack.stack-minus.stack-overflow-logo.stack-plus.stack-simple.stairs.stamp.standard-definition.star.star-and-crescent.star-four.star-half.star-of-david.steam-logo.steering-wheel.steps.stethoscope.sticker.stool.stop.stop-circle.storefront.strategy.stripe-logo.student.subset-of.subset-proper-of.subtitles.subtitles-slash.subtract.subtract-square.subway.suitcase.suitcase-rolling.suitcase-simple.sun.sun-dim.sun-horizon.sunglasses.superset-of.superset-proper-of.swap.swatches.swimming-pool.sword.synagogue.syringe.t-shirt.table.tabs.tag.tag-chevron.tag-simple.target.taxi.tea-bag.telegram-logo.television.television-simple.tennis-ball.tent.terminal.terminal-window.test-tube.text-a-underline.text-aa.text-align-center.text-align-justify.text-align-left.text-align-right.text-b.text-columns.text-h.text-h-five.text-h-four.text-h-one.text-h-six.text-h-three.text-h-two.text-indent.text-italic.text-outdent.text-strikethrough.text-subscript.text-superscript.text-t.text-t-slash.text-underline.textbox.thermometer.thermometer-cold.thermometer-hot.thermometer-simple.threads-logo.three-d.thumbs-down.thumbs-up.ticket.tidal-logo.tiktok-logo.tilde.timer.tip-jar.tipi.tire.toggle-left.toggle-right.toilet.toilet-paper.toolbox.tooth.tornado.tote.tote-simple.towel.tractor.trademark.trademark-registered.traffic-cone.traffic-sign.traffic-signal.train.train-regional.train-simple.tram.translate.trash.trash-simple.tray.tray-arrow-down.tray-arrow-up.treasure-chest.tree.tree-evergreen.tree-palm.tree-structure.tree-view.trend-down.trend-up.triangle.triangle-dashed.trolley.trolley-suitcase.trophy.truck.truck-trailer.tumblr-logo.twitch-logo.twitter-logo.umbrella.umbrella-simple.union.unite.unite-square.upload.upload-simple.usb.user.user-check.user-circle.user-circle-check.user-circle-dashed.user-circle-gear.user-circle-minus.user-circle-plus.user-focus.user-gear.user-list.user-minus.user-plus.user-rectangle.user-sound.user-square.user-switch.users.users-four.users-three.van.vault.vector-three.vector-two.vibrate.video.video-camera.video-camera-slash.video-conference.vignette.vinyl-record.virtual-reality.virus.visor.voicemail.volleyball.wall.wallet.warehouse.warning.warning-circle.warning-diamond.warning-octagon.washing-machine.watch.wave-sawtooth.wave-sine.wave-square.wave-triangle.waveform.waveform-slash.waves.webcam.webcam-slash.webhooks-logo.wechat-logo.whatsapp-logo.wheelchair.wheelchair-motion.wifi-high.wifi-low.wifi-medium.wifi-none.wifi-slash.wifi-x.wind.windmill.windows-logo.wine.wrench.x.x-circle.x-logo.x-square.yarn.yin-yang.youtube-logo".split(".")), je = "record";
+function Me(e) {
 	let t = e.trim(), n = t.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([A-Za-z])(\d)/g, "$1-$2").replace(/[\s_]+/g, "-").toLowerCase(), r = t.replace(/[\s_]+/g, "-").toLowerCase();
 	return [.../* @__PURE__ */ new Set([
 		r,
@@ -2333,29 +2338,29 @@ function je(e) {
 		n.replace(/-(\d)/g, "$1")
 	])];
 }
-function Me(e) {
-	for (let t of je(e)) {
-		let e = Oe[t] ?? t;
-		if (ke.has(e)) return e;
+function Ne(e) {
+	for (let t of Me(e)) {
+		let e = ke[t] ?? t;
+		if (Ae.has(e)) return e;
 	}
 }
-function Ne(e, t) {
+function Pe(e, t) {
 	if (typeof e == "string" && e) {
-		let t = Me(e);
+		let t = Ne(e);
 		if (t) return t;
 	}
-	let n = De[String(t ?? "").trim().toLowerCase()];
-	return n && Me(n) || Ae;
+	let n = Oe[String(t ?? "").trim().toLowerCase()];
+	return n && Ne(n) || je;
 }
-var Pe, Fe = /* @__PURE__ */ new Map();
-async function Ie(e) {
-	let t = Fe.get(e);
+var Fe, Ie = /* @__PURE__ */ new Map();
+async function Le(e) {
+	let t = Ie.get(e);
 	if (t) return t;
-	Pe ??= import("./phosphor-paths.js").then((e) => e.phosphorPaths);
-	let n = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000">${(await Pe)[e] ?? (await Pe)[Ae]}</svg>`;
-	return Fe.set(e, n), n;
+	Fe ??= import("./phosphor-paths.js").then((e) => e.phosphorPaths);
+	let n = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000">${(await Fe)[e] ?? (await Fe)[je]}</svg>`;
+	return Ie.set(e, n), n;
 }
-var Le = (e) => Fe.get(e), I = class {
+var Re = (e) => Ie.get(e), I = class {
 	object;
 	current = "";
 	constructor(e = 18, t) {
@@ -2368,11 +2373,11 @@ var Le = (e) => Fe.get(e), I = class {
 		});
 	}
 	set(e, t) {
-		let n = Ne(e, t);
+		let n = Pe(e, t);
 		if (n === this.current) return;
 		this.current = n;
-		let r = Le(n);
-		r ? this.object.setProperties({ content: r }) : Ie(n).then((e) => {
+		let r = Re(n);
+		r ? this.object.setProperties({ content: r }) : Le(n).then((e) => {
 			this.current === n && this.object.setProperties({ content: e });
 		});
 	}
@@ -2384,11 +2389,11 @@ var Le = (e) => Fe.get(e), I = class {
 		});
 	}
 };
-function Re(e) {
+function ze(e) {
 	if (a(e) && e.typeName === "Icon") return e.props;
 	if (typeof e == "string") return { name: e };
 }
-var ze = j((e) => {
+var Be = j((e) => {
 	let t = new I(20, e.theme.color.text);
 	return {
 		object: t.object,
@@ -2396,14 +2401,14 @@ var ze = j((e) => {
 			t.set(e.name, e.category);
 		}
 	};
-}), Be = {
+}), Ve = {
 	"extra-small": 14,
 	small: 16,
 	medium: 18,
 	large: 22
-}, Ve = j((e) => {
+}, He = j((e) => {
 	let t = { name: "" }, n = new I(), r = new m({});
-	return r.add(n.object), r.setProperties({ onClick: Te(() => !e.isStreaming, () => e.triggerAction(t.name, t.action)) }), {
+	return r.add(n.object), r.setProperties({ onClick: Ee(() => !e.isStreaming, () => e.triggerAction(t.name, t.action)) }), {
 		object: r,
 		update(i) {
 			t = i;
@@ -2414,12 +2419,12 @@ var ze = j((e) => {
 				paddingX: 0,
 				borderRadius: i.shape === "circle" ? s / 2 : e.theme.radius.s
 			});
-			let c = Re(i.icon);
-			n.set(c?.name ?? i.name, c?.category), n.style(Be[a] ?? 18, o.color);
+			let c = ze(i.icon);
+			n.set(c?.name ?? i.name, c?.category), n.style(Ve[a] ?? 18, o.color);
 		}
 	};
 });
-function He(e, t) {
+function Ue(e, t) {
 	let n = e.color;
 	switch (t) {
 		case "info": return {
@@ -2455,16 +2460,16 @@ function He(e, t) {
 	}
 }
 // src/components/markdown.ts
-function Ue(e) {
+function We(e) {
 	return e.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(^|[^*\w])[*_]([^*_\s][^*_]*?)[*_](?=[^*\w]|$)/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/~~(.+?)~~/g, "$1").replace(/\*\*$|`$/g, "");
 }
-function We(e) {
+function Ge(e) {
 	let t = [], n = e.replace(/\r/g, "").split("\n"), r = [], i = () => {
 		if (!r.length) return;
 		let e = r.join(" ").trim(), n = /^(\*\*|__)[^*_]+\1:?$/.test(e);
 		t.push({
 			kind: "para",
-			text: Ue(e),
+			text: We(e),
 			bold: n
 		}), r = [];
 	};
@@ -2485,7 +2490,7 @@ function We(e) {
 		else if (o = a.match(/^\s*(#{1,6})\s+(.*)$/)) i(), t.push({
 			kind: "heading",
 			level: o[1].length,
-			text: Ue(o[2])
+			text: We(o[2])
 		});
 		else if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(a)) i(), t.push({ kind: "rule" });
 		else if (o = a.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/)) {
@@ -2495,15 +2500,15 @@ function We(e) {
 				kind: "item",
 				marker: e,
 				depth: Math.min(3, Math.floor(o[1].length / 2)),
-				text: Ue(o[3])
+				text: We(o[3])
 			});
 		} else if (o = a.match(/^\s*>\s?(.*)$/)) i(), t.push({
 			kind: "quote",
-			text: Ue(o[1])
+			text: We(o[1])
 		});
 		else if (/^\s*\|.*\|\s*$/.test(a)) {
 			if (i(), /^\s*\|[\s:|-]+\|\s*$/.test(a)) continue;
-			let e = a.trim().slice(1, -1).split("|").map((e) => Ue(e.trim()));
+			let e = a.trim().slice(1, -1).split("|").map((e) => We(e.trim()));
 			t.push({
 				kind: "para",
 				text: e.join("   ·   "),
@@ -2513,7 +2518,7 @@ function We(e) {
 	}
 	return i(), t;
 }
-function Ge(e, t, n) {
+function Ke(e, t, n) {
 	switch (t.kind) {
 		case "heading": {
 			let t = new y({});
@@ -2611,7 +2616,7 @@ function Ge(e, t, n) {
 		}
 	}
 }
-var Ke = class {
+var qe = class {
 	theme;
 	object = new m({
 		flexDirection: "column",
@@ -2628,11 +2633,11 @@ var Ke = class {
 		let n = e == null ? "" : String(e);
 		if (n === this.source && t === this.role) return;
 		t !== this.role && this.clear(), this.source = n, this.role = t;
-		let r = We(n);
+		let r = Ge(n);
 		r.forEach((e, t) => {
 			let n = this.views[t];
 			if (!n || n.kind !== e.kind) {
-				let r = Ge(this.theme, e, this.role);
+				let r = Ke(this.theme, e, this.role);
 				n && (this.object.remove(n.object), A(n.object)), this.views[t] = n = r, this.reorder();
 			}
 			n.set(e);
@@ -2647,16 +2652,16 @@ var Ke = class {
 		for (let e of this.views.splice(0)) A(e.object);
 		this.source = "";
 	}
-}, qe = {
+}, Je = {
 	xs: 12,
 	sm: 14,
 	md: 16,
 	lg: 22
 };
-function Je(e, t, n) {
+function Ye(e, t, n) {
 	return t !== "metric" || !n ? e.theme.color.muted : n.startsWith("+") ? e.theme.color.success : n.startsWith("-") ? e.theme.color.danger : e.theme.color.muted;
 }
-function Ye(e) {
+function Xe(e) {
 	return j((t) => {
 		let n = new m({
 			flexDirection: "column",
@@ -2666,20 +2671,20 @@ function Ye(e) {
 		return n.add(r.object, i.object), {
 			object: n,
 			update(n) {
-				let a = qe[n.size ?? "md"] ?? 16;
+				let a = Je[n.size ?? "md"] ?? 16;
 				r.set(n.value), r.object.setProperties({
 					fontSize: a,
 					fontWeight: e ? "bold" : "normal",
 					color: t.theme.color.text
 				}), i.set(n.subtext), i.object.setProperties({
-					color: Je(t, n.subtextVariant, n.subtext),
+					color: Ye(t, n.subtextVariant, n.subtext),
 					fontSize: Math.max(12, a - 3)
 				});
 			}
 		};
 	});
 }
-var Xe = Ye(!1), Ze = Ye(!0), Qe = {
+var Ze = Xe(!1), Qe = Xe(!0), $e = {
 	xs: 20,
 	s: 26,
 	sm: 26,
@@ -2688,7 +2693,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 	l: 42,
 	lg: 42,
 	xl: 52
-}, $e = j((e) => {
+}, et = j((e) => {
 	let t = new m({
 		gap: 10,
 		minWidth: 0
@@ -2713,17 +2718,17 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 				flexDirection: s ? "column" : "row",
 				alignItems: s ? "flex-start" : "center"
 			});
-			let c = Qe[i.iconSize ?? "m"] ?? 34, l = He(e.theme, i.iconVariant ?? "soft");
+			let c = $e[i.iconSize ?? "m"] ?? 34, l = Ue(e.theme, i.iconVariant ?? "soft");
 			n.setProperties({
 				width: c,
 				height: c,
 				backgroundColor: l.bg
 			});
-			let u = Re(i.icon);
+			let u = ze(i.icon);
 			r.set(u?.name, u?.category), r.style(Math.round(c * .55), l.fg), a.set(i.title), a.object.setProperties({ fontWeight: i.bold === !1 ? "medium" : "semi-bold" }), o.set(i.subtitle);
 		}
 	};
-}), et = j((e) => {
+}), tt = j((e) => {
 	let t = new m({
 		gap: 10,
 		minWidth: 0
@@ -2754,7 +2759,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 			}), i.set(r.title), i.object.setProperties({ fontWeight: r.bold === !1 ? "medium" : "semi-bold" }), a.set(r.subtitle);
 		}
 	};
-}), tt = j((e) => {
+}), nt = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 8,
@@ -2772,7 +2777,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 			n.setProperties({ src: F(e, t.src) }), r.set(t.title), r.object.setProperties({ fontWeight: t.bold === !1 ? "medium" : "bold" }), i.set(t.subtitle);
 		}
 	};
-}), nt = class {
+}), rt = class {
 	ctx;
 	object = new m({
 		flexDirection: "row",
@@ -2794,26 +2799,26 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 	set(e) {
 		let t = !!e && typeof e.value == "number";
 		if (this.object.setProperties({ display: t ? "flex" : "none" }), !t) return;
-		let n = e.direction !== "down", r = He(this.ctx.theme, n ? "success" : "danger");
+		let n = e.direction !== "down", r = Ue(this.ctx.theme, n ? "success" : "danger");
 		this.object.setProperties({ backgroundColor: r.bg }), this.icon.set(n ? "trending-up" : "trending-down"), this.icon.style(12, r.fg), this.text.setProperties({
 			text: `${n ? "+" : "-"}${Math.abs(e.value)}%`,
 			color: r.fg
 		});
 	}
-}, rt = j((e) => {
+}, it = j((e) => {
 	let t = new m({
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 8,
 		flexWrap: "wrap"
-	}), n = new N(e.theme, "large-heavy"), r = new nt(e), i = new N(e.theme, "small");
+	}), n = new N(e.theme, "large-heavy"), r = new rt(e), i = new N(e.theme, "small");
 	return t.add(n.object, r.object, i.object), {
 		object: t,
 		update(e) {
 			n.set(e.value), r.set(e.trend), i.set(e.subtext);
 		}
 	};
-}), it = j((e) => {
+}), at = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 4
@@ -2835,7 +2840,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 		backgroundColor: e.theme.color.muted
 	});
 	i.add(a, o);
-	let s = new nt(e);
+	let s = new rt(e);
 	n.add(r.object, i, s.object);
 	let c = new N(e.theme, "small");
 	return t.add(n, c.object), {
@@ -2844,7 +2849,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 			r.set(e.value), a.setProperties({ text: e.previousValue ?? "" }), i.setProperties({ display: e.previousValue ? "flex" : "none" }), s.set(e.trend), c.set(e.subtext);
 		}
 	};
-}), at = (e) => new m({
+}), ot = (e) => new m({
 	flexDirection: "column",
 	gap: 10,
 	padding: 14,
@@ -2854,8 +2859,8 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 	borderColor: e.theme.color.border,
 	width: "100%",
 	flexGrow: 1
-}), ot = j((e) => {
-	let t = at(e);
+}), st = j((e) => {
+	let t = ot(e);
 	t.setProperties({
 		flexDirection: "row",
 		alignItems: "center",
@@ -2877,8 +2882,8 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 			i.set(e.lhs), a.set(e.rhs);
 		}
 	};
-}), st = j((e) => {
-	let t = at(e);
+}), ct = j((e) => {
+	let t = ot(e);
 	t.setProperties({
 		justifyContent: "space-between",
 		gap: 14
@@ -2892,8 +2897,8 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 			i.set(e.top), a.set(e.bottom);
 		}
 	};
-}), ct = j((e) => {
-	let t = at(e), n = new g({
+}), lt = j((e) => {
+	let t = ot(e), n = new g({
 		positionType: "absolute",
 		inset: 0,
 		objectFit: "cover",
@@ -2901,7 +2906,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 		opacity: .25
 	}), r = new m({ flexDirection: "row" }), i = new N(e.theme, "small");
 	r.add(i.object);
-	let o = e.slot(r), s = new Ke(e.theme, "small-heavy");
+	let o = e.slot(r), s = new qe(e.theme, "small-heavy");
 	return t.add(n, r, s.object), {
 		object: t,
 		update(r) {
@@ -2914,8 +2919,8 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 			}), a(r.title) ? (i.set(""), o.set(r.title)) : (o.set(null), i.set(typeof r.title == "string" ? r.title : "")), s.set(r.body ?? "");
 		}
 	};
-}), lt = j((e) => {
-	let t = at(e);
+}), ut = j((e) => {
+	let t = ot(e);
 	t.setProperties({ gap: 12 });
 	let n = new m({ flexDirection: "column" }), r = new m({
 		flexDirection: "column",
@@ -2938,7 +2943,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 			s.set(e.header), c.set(e.body), l.set(e.footer?.price), u.set(e.footer?.button), i.setProperties({ display: e.footer?.price || e.footer?.button ? "flex" : "none" });
 		}
 	};
-}), ut = j((e) => {
+}), dt = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		justifyContent: "space-between",
@@ -2974,7 +2979,7 @@ var Xe = Ye(!1), Ze = Ye(!0), Qe = {
 	let n = a(e) ? e.props[t] : void 0;
 	return typeof n == "string" ? n : void 0;
 };
-function dt(n, r) {
+function ft(n, r) {
 	let i = Object.fromEntries(Object.entries(r).filter(([, e]) => e !== void 0));
 	if (n == null) return {
 		type: t.ContinueConversation,
@@ -3012,7 +3017,7 @@ function dt(n, r) {
 		}
 	};
 }
-function ft(e) {
+function pt(e) {
 	return j((t) => {
 		let n = new m({
 			flexDirection: "row",
@@ -3051,7 +3056,7 @@ function ft(e) {
 						onClick: () => {
 							if (!i || t.isStreaming) return;
 							let n = e.click(a, o);
-							t.triggerAction(n.label, dt(i, n.context));
+							t.triggerAction(n.label, ft(i, n.context));
 						}
 					}), c.slot.set(a);
 				});
@@ -3060,11 +3065,11 @@ function ft(e) {
 		};
 	});
 }
-var pt = (e) => e.props, mt = ft({
+var mt = (e) => e.props, ht = pt({
 	perRow: 2,
 	carouselWidth: 260,
 	click: (e, t) => {
-		let { id: n, lhs: r, rhs: i } = pt(e);
+		let { id: n, lhs: r, rhs: i } = mt(e);
 		return {
 			label: L(r, "title") ?? n ?? `Snippet card ${t + 1}`,
 			context: {
@@ -3076,11 +3081,11 @@ var pt = (e) => e.props, mt = ft({
 			}
 		};
 	}
-}), ht = ft({
+}), gt = pt({
 	perRow: 3,
 	carouselWidth: 200,
 	click: (e, t) => {
-		let { id: n, top: r, bottom: i } = pt(e), a = L(r, "title") ?? L(r, "value");
+		let { id: n, top: r, bottom: i } = mt(e), a = L(r, "title") ?? L(r, "value");
 		return {
 			label: a ?? n ?? `Overview card ${t + 1}`,
 			context: {
@@ -3091,11 +3096,11 @@ var pt = (e) => e.props, mt = ft({
 			}
 		};
 	}
-}), gt = ft({
+}), _t = pt({
 	perRow: 2,
 	carouselWidth: 260,
 	click: (e, t) => {
-		let { id: n, title: r, body: i } = pt(e), a = typeof r == "string" ? r : L(r, "text");
+		let { id: n, title: r, body: i } = mt(e), a = typeof r == "string" ? r : L(r, "text");
 		return {
 			label: a ?? n ?? `Context card ${t + 1}`,
 			context: {
@@ -3106,11 +3111,11 @@ var pt = (e) => e.props, mt = ft({
 			}
 		};
 	}
-}), _t = ft({
+}), vt = pt({
 	perRow: 2,
 	carouselWidth: 300,
 	click: (e, t) => {
-		let { id: n, header: r } = pt(e), i = L(r, "title") ?? L(r, "value"), a = L(r, "alt");
+		let { id: n, header: r } = mt(e), i = L(r, "title") ?? L(r, "value"), a = L(r, "alt");
 		return {
 			label: i || a || n || `Composite card ${t + 1}`,
 			context: {
@@ -3120,11 +3125,11 @@ var pt = (e) => e.props, mt = ft({
 			}
 		};
 	}
-}), vt = ft({
+}), yt = pt({
 	perRow: 2,
 	carouselWidth: 260,
 	click: (e, t) => {
-		let { id: n, body: r, tag: i } = pt(e), a = L(r, "value");
+		let { id: n, body: r, tag: i } = mt(e), a = L(r, "value");
 		return {
 			label: a ?? n ?? `Visual card ${t + 1}`,
 			context: {
@@ -3137,7 +3142,7 @@ var pt = (e) => e.props, mt = ft({
 	}
 });
 // src/components/charts/plot.ts
-function yt(e) {
+function bt(e) {
 	if (!(e > 0)) return 1;
 	let t = 10 ** Math.floor(Math.log10(e));
 	for (let n of [
@@ -3155,7 +3160,7 @@ function yt(e) {
 	]) if (n * t >= e - 1e-9) return n * t;
 	return 10 * t;
 }
-var bt = [
+var xt = [
 	1,
 	1.5,
 	2,
@@ -3167,11 +3172,11 @@ var bt = [
 	8,
 	10
 ];
-function xt(e, t, n = !0) {
+function St(e, t, n = !0) {
 	n && (e = Math.min(e, 0), t = Math.max(t, 0)), t > e || (t = e + 1);
 	let r = 10 ** Math.floor(Math.log10((t - e) / 4));
 	for (let n = 0; n < 40; n++) {
-		for (let n of bt) {
+		for (let n of xt) {
 			let i = n * r, a = Math.floor(e / i + 1e-9) * i;
 			if (a + 4 * i >= t - 1e-9) return {
 				min: Object.is(a, -0) ? 0 : a,
@@ -3191,13 +3196,13 @@ function R(e) {
 	return t >= 1e9 ? `${n(e / 1e9)}B` : t >= 1e6 ? `${n(e / 1e6)}M` : t >= 1e4 ? `${n(e / 1e3)}k` : String(Number(e.toFixed(t < 10 ? 2 : +(t < 100))));
 }
 var z = (e) => typeof e == "number" && Number.isFinite(e) ? e : typeof e == "string" && e.trim() && !isNaN(Number(e)) ? Number(e) : null, B = (e) => Array.isArray(e) ? e.map((e) => e == null ? "" : String(e)) : [];
-function St(e) {
+function Ct(e) {
 	return (Array.isArray(e) ? e : []).map((e) => e?.props).filter((e) => !!e).map((e) => ({
 		name: String(e.category ?? ""),
 		values: (Array.isArray(e.values) ? e.values : []).map(z)
 	}));
 }
-var Ct = new x(1, 1, 1).translate(.5, .5, .5), wt = new ie(1, 20, 14), Tt = .09, Et = .03;
+var wt = new x(1, 1, 1).translate(.5, .5, .5), Tt = new ie(1, 20, 14), Et = .09, Dt = .03;
 function V(e, t, n = 1, r = !0) {
 	let i = new ne({
 		color: t,
@@ -3230,7 +3235,7 @@ var U = (e, t, n, r = 140) => {
 			keepAspectRatio: !1,
 			depthAlign: "back",
 			...t
-		}), this.frame = new D(new x(1, 1, Tt).translate(.5, .5, Tt / 2), new te({ visible: !1 })), this.frame.raycast = () => {}, this.frame.scale.x = e, this.content.add(this.frame, this.group);
+		}), this.frame = new D(new x(1, 1, Et).translate(.5, .5, Et / 2), new te({ visible: !1 })), this.frame.raycast = () => {}, this.frame.scale.x = e, this.content.add(this.frame, this.group);
 	}
 	measured() {
 		let e = this.content.size?.peek();
@@ -3246,9 +3251,9 @@ var U = (e, t, n, r = 140) => {
 		this.group.add(e), this.refit();
 	}
 	remove(e) {
-		this.group.remove(e), e.material.dispose(), e.geometry !== Ct && e.geometry !== wt && e.geometry.dispose();
+		this.group.remove(e), e.material.dispose(), e.geometry !== wt && e.geometry !== Tt && e.geometry.dispose();
 	}
-}, Dt = class {
+}, Ot = class {
 	theme;
 	plot;
 	object;
@@ -3365,7 +3370,7 @@ var U = (e, t, n, r = 140) => {
 	say(e) {
 		this.readout.setProperties({ text: e || " " });
 	}
-}, Ot = class {
+}, kt = class {
 	mesh;
 	cur = {
 		x: 0,
@@ -3381,9 +3386,9 @@ var U = (e, t, n, r = 140) => {
 		h: 0,
 		z: 0
 	};
-	depth = Et;
+	depth = Dt;
 	constructor(e, t = 1) {
-		this.mesh = V(Ct, e, t);
+		this.mesh = V(wt, e, t);
 	}
 	start(e, t, n, r, i = !1) {
 		this.cur = i ? {
@@ -3414,9 +3419,9 @@ var U = (e, t, n, r = 140) => {
 		this.mesh.position.set(this.cur.x, this.cur.y, this.cur.z), this.mesh.scale.set(Math.max(1e-4, this.cur.w), Math.max(1e-4, this.cur.h), this.depth);
 	}
 };
-function kt(e, t, n, r) {
+function At(e, t, n, r) {
 	for (; r.length < n;) {
-		let n = V(Ct, t.color.border);
+		let n = V(wt, t.color.border);
 		n.raycast = () => {}, r.push(n), e.add(n);
 	}
 	r.forEach((t, r) => {
@@ -3425,13 +3430,13 @@ function kt(e, t, n, r) {
 		t.position.set(0, i - .002, 0), t.scale.set(e.aspect, .004, .001);
 	});
 }
-function At(e, t, n, r) {
+function jt(e, t, n, r) {
 	e.onFrame((e) => {
 		let i = t.measured();
 		i && Math.abs(i - t.aspect) / t.aspect > .03 && (t.setAspect(i), n()), r?.(e);
 	});
 }
-function jt(e, t) {
+function Mt(e, t) {
 	if (e.length < 2) return new E(e[0] ?? new O(), (e[0] ?? new O()).clone().add(new O(.001, 0, 0)));
 	if (t === "natural") return new S(e, !1, "centripetal");
 	let n = new w();
@@ -3444,7 +3449,7 @@ function jt(e, t) {
 	}
 	return n;
 }
-function Mt(e, t, n) {
+function Nt(e, t, n) {
 	let r = 0, i = 0;
 	for (let a = 0; a < t; a++) {
 		let t = 0, o = 0;
@@ -3454,29 +3459,29 @@ function Mt(e, t, n) {
 		}
 		n && (i = Math.max(i, t), r = Math.min(r, o));
 	}
-	let { min: a, max: o } = xt(r, i || 1);
+	let { min: a, max: o } = St(r, i || 1);
 	return {
 		min: a,
 		max: o,
 		y: (e) => (e - a) / (o - a)
 	};
 }
-function Nt(e, t, n = 4) {
+function Pt(e, t, n = 4) {
 	let r = [];
 	for (let i = n; i >= 0; i--) r.push(R(e + (t - e) * i / n));
 	return r;
 }
 // src/components/charts/bars.ts
-var Pt = j((e) => It(e, !1)), Ft = j((e) => It(e, !0));
-function It(e, t) {
+var Ft = j((e) => Lt(e, !1)), It = j((e) => Lt(e, !0));
+function Lt(e, t) {
 	let n = e.theme, r = new W(2.4, {
 		flexGrow: 1,
 		flexShrink: 1,
 		minWidth: 0,
 		height: 240
-	}), i = new Dt(n, r, { yAxisWidth: t ? 96 : 44 }), a = /* @__PURE__ */ new Map(), o = [], s = {}, c = () => {
-		let e = B(s.labels), c = St(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = s.variant === "stacked", d = Mt(c, l, u);
-		t ? (r.content.setProperties({ height: Math.max(120, Math.min(440, l * (u ? 30 : 18 + 12 * c.length))) }), i.setY(e.slice(0, l)), i.yAxis.setProperties({ justifyContent: "space-around" }), i.setX(Nt(d.min, d.max).reverse(), "spread")) : (r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Nt(d.min, d.max)), i.setX(e.slice(0, l))), t ? o.forEach((e) => e.visible = !1) : kt(r, n, 5, o);
+	}), i = new Ot(n, r, { yAxisWidth: t ? 96 : 44 }), a = /* @__PURE__ */ new Map(), o = [], s = {}, c = () => {
+		let e = B(s.labels), c = Ct(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = s.variant === "stacked", d = Nt(c, l, u);
+		t ? (r.content.setProperties({ height: Math.max(120, Math.min(440, l * (u ? 30 : 18 + 12 * c.length))) }), i.setY(e.slice(0, l)), i.yAxis.setProperties({ justifyContent: "space-around" }), i.setX(Pt(d.min, d.max).reverse(), "spread")) : (r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Pt(d.min, d.max)), i.setX(e.slice(0, l))), t ? o.forEach((e) => e.visible = !1) : At(r, n, 5, o);
 		let f = r.aspect, p = t ? 1 : f, m = t ? f : 1, h = l ? p / l : p, g = /* @__PURE__ */ new Set(), _ = d.y(0);
 		for (let o = 0; o < l; o++) {
 			let l = 0, f = 0;
@@ -3489,12 +3494,12 @@ function It(e, t) {
 				u ? (C = y >= 0 ? l : f, w = C + y, y >= 0 ? l = w : f = w) : (C = 0, w = y);
 				let T = d.y(Math.min(C, w)) * m, ee = Math.abs(d.y(w) - d.y(C)) * m, E = u ? h * .56 : h * .76, D = u ? E : E / Math.max(1, c.length), te = h * (u ? .22 : .12) + (u ? 0 : v * D), ne = t ? 1 - (o + 1) * h + te : o * h + te;
 				if (!x) {
-					x = new Ot(S), a.set(b, x), r.add(x.mesh), t ? x.start(_ * m, ne, 0, D * .92, !0) : x.start(ne, _ * m, D * .92, 0);
+					x = new kt(S), a.set(b, x), r.add(x.mesh), t ? x.start(_ * m, ne, 0, D * .92, !0) : x.start(ne, _ * m, D * .92, 0);
 					let n = e[o] ?? `#${o + 1}`;
 					H(x.mesh, "pointerenter", () => {
 						let e = a.get(b);
 						e && (e.to.z = .02);
-						let t = St(s.series)[v]?.values[o];
+						let t = Ct(s.series)[v]?.values[o];
 						i.say(`${B(s.labels)[o] ?? n} · ${p.name || "Value"}: ${t == null ? "" : R(t)}`);
 					}), H(x.mesh, "pointerleave", () => {
 						let e = a.get(b);
@@ -3522,7 +3527,7 @@ function It(e, t) {
 			color: n.series[t % n.series.length]
 		})) : []), i.setCaption([s.xLabel, s.yLabel].filter(Boolean).join(" / "));
 	};
-	return At(e, r, c, (e) => {
+	return jt(e, r, c, (e) => {
 		for (let t of a.values()) t.step(e);
 	}), {
 		object: i.object,
@@ -3532,16 +3537,16 @@ function It(e, t) {
 	};
 }
 // src/components/charts/lines.ts
-var Lt = j((e) => zt(e, !1)), Rt = j((e) => zt(e, !0));
-function zt(e, t) {
+var Rt = j((e) => Bt(e, !1)), zt = j((e) => Bt(e, !0));
+function Bt(e, t) {
 	let n = e.theme, r = new W(2.4, {
 		flexGrow: 1,
 		flexShrink: 1,
 		minWidth: 0,
 		height: 240
-	}), i = new Dt(n, r), a = [], o = [], s = {}, c = () => {
-		let e = B(s.labels), c = St(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = Mt(c, l, !1);
-		r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Nt(u.min, u.max)), i.setX(e.slice(0, l), "spread"), kt(r, n, 5, a);
+	}), i = new Ot(n, r), a = [], o = [], s = {}, c = () => {
+		let e = B(s.labels), c = Ct(s.series), l = Math.max(e.length, ...c.map((e) => e.values.length), 0), u = Nt(c, l, !1);
+		r.content.setProperties({ height: s.height && s.height > 80 ? Math.min(s.height, 520) : 240 }), i.setY(Pt(u.min, u.max)), i.setX(e.slice(0, l), "spread"), At(r, n, 5, a);
 		let d = r.aspect, f = (e) => l > 1 ? e / (l - 1) * d : d / 2;
 		c.forEach((e, a) => {
 			let l = n.series[a % n.series.length], p = t ? .004 + (c.length - 1 - a) * .012 : .012, m = t ? .012 + c.length * .012 : p, h = e.values.map((e, t) => e == null ? null : new O(f(t), u.y(e), m)).filter((e) => !!e), g = JSON.stringify([
@@ -3558,7 +3563,7 @@ function zt(e, t) {
 			_.key = g;
 			let v = h.length > _.count, y = _.count && h.length ? Math.min(1, _.count / h.length) : 0;
 			if (_.count = h.length, _.tube && r.remove(_.tube), _.fill && r.remove(_.fill), _.tube = _.fill = void 0, h.length === 0) return;
-			let b = jt(h, s.variant), x = Math.max(24, h.length * (s.variant === "natural" ? 16 : 6));
+			let b = Mt(h, s.variant), x = Math.max(24, h.length * (s.variant === "natural" ? 16 : 6));
 			if (_.tube = V(new ae(b, x, t ? .007 : .011, 8, !1), l), _.tube.raycast = () => {}, r.add(_.tube), t) {
 				let e = u.y(Math.max(u.min, 0)), t = b.getPoints(x), n = new re([
 					new oe(t[0].x, e),
@@ -3574,10 +3579,10 @@ function zt(e, t) {
 			_.reveal = v ? y : 1, h.forEach((t, n) => {
 				let o = _.dots[n];
 				if (!o) {
-					o = V(wt, l), o.scale.setScalar(1e-4), _.dots[n] = o, r.add(o);
+					o = V(Tt, l), o.scale.setScalar(1e-4), _.dots[n] = o, r.add(o);
 					let t = n;
 					H(o, "pointerenter", () => {
-						let n = St(s.series)[a]?.values.filter((e) => e != null)[t];
+						let n = Ct(s.series)[a]?.values.filter((e) => e != null)[t];
 						i.say(`${B(s.labels)[t] ?? ""} · ${e.name || "Value"}: ${n == null ? "" : R(n)}`);
 					}), H(o, "pointerleave", () => i.say(""));
 				}
@@ -3594,7 +3599,7 @@ function zt(e, t) {
 			color: n.series[t % n.series.length]
 		})) : []), i.setCaption([s.xLabel, s.yLabel].filter(Boolean).join(" / "));
 	};
-	return At(e, r, c, (e) => {
+	return jt(e, r, c, (e) => {
 		for (let t of o) {
 			if (t.reveal = U(t.reveal, 1, e, 260), t.tube) {
 				let e = t.tube.geometry.index?.count ?? 0, n = Math.floor(e * t.reveal / 6) * 6;
@@ -3613,7 +3618,7 @@ function zt(e, t) {
 	};
 }
 // src/components/charts/radar.ts
-var Bt = j((e) => {
+var Vt = j((e) => {
 	let t = e.theme, n = new W(1, {
 		width: 320,
 		height: 320
@@ -3650,11 +3655,11 @@ var Bt = j((e) => {
 	return {
 		object: r,
 		update(e) {
-			let r = B(e.labels), h = St(e.series), g = Math.max(3, r.length), _ = yt(Math.max(1, ...h.flatMap((e) => e.values.map((e) => e ?? 0)))), v = `${g}`;
+			let r = B(e.labels), h = Ct(e.series), g = Math.max(3, r.length), _ = bt(Math.max(1, ...h.flatMap((e) => e.values.map((e) => e ?? 0)))), v = `${g}`;
 			if (s[0]?.userData.key !== v) {
 				for (let e of s.splice(0)) n.remove(e);
 				for (let e = 1; e <= 4; e++) {
-					let r = Array.from({ length: g + 1 }, (t, n) => p(n % g, g, f * e / 4)), i = V(new ae(jt(r, "linear"), g * 4, .0025, 4, !0), t.color.border);
+					let r = Array.from({ length: g + 1 }, (t, n) => p(n % g, g, f * e / 4)), i = V(new ae(Mt(r, "linear"), g * 4, .0025, 4, !0), t.color.border);
 					i.raycast = () => {}, i.userData.key = v, s.push(i), n.add(i);
 				}
 				for (let e = 0; e < g; e++) {
@@ -3718,7 +3723,7 @@ var Bt = j((e) => {
 	};
 });
 // src/components/charts/slices.ts
-function Vt(e) {
+function Ht(e) {
 	let t = Array.isArray(e.values) ? e.values : [], n = B(e.labels);
 	return t.length && t.every((e) => e?.props) ? t.map((e) => e.props).map((e) => ({
 		label: String(e.category ?? ""),
@@ -3728,11 +3733,11 @@ function Vt(e) {
 		value: Math.max(0, z(e) ?? 0)
 	}));
 }
-function Ht(e, t, n, r, i, a) {
+function Ut(e, t, n, r, i, a) {
 	let o = new re();
 	return o.moveTo(e + Math.cos(i) * r, t + Math.sin(i) * r), o.absarc(e, t, r, i, a, !1), n > 0 ? (o.lineTo(e + Math.cos(a) * n, t + Math.sin(a) * n), o.absarc(e, t, n, a, i, !0)) : o.lineTo(e, t), o.closePath(), o;
 }
-function Ut(e) {
+function Wt(e) {
 	let t = new m({
 		flexDirection: "column",
 		gap: 8,
@@ -3784,7 +3789,7 @@ function Ut(e) {
 		}
 	};
 }
-var Wt = j((e) => {
+var Gt = j((e) => {
 	let t = e.theme, n = new W(1, {
 		width: 260,
 		height: 260
@@ -3796,7 +3801,7 @@ var Wt = j((e) => {
 		gap: 24,
 		alignItems: "center",
 		width: "100%"
-	}), a = Ut(t);
+	}), a = Wt(t);
 	i.add(n.content, a.object);
 	let o = new m({
 		flexDirection: "column",
@@ -3809,7 +3814,7 @@ var Wt = j((e) => {
 		donut: !1
 	}, l = (e) => {
 		e.mesh && e.mesh.geometry.dispose();
-		let t = c.semi, r = t ? 1 : .5, i = t ? .04 : .5, a = t ? .94 : .46, o = c.donut ? a * .56 : 0, s = new T(Ht(0, 0, o, a, e.a0, Math.max(e.a0 + 1e-4, e.a1)), {
+		let t = c.semi, r = t ? 1 : .5, i = t ? .04 : .5, a = t ? .94 : .46, o = c.donut ? a * .56 : 0, s = new T(Ut(0, 0, o, a, e.a0, Math.max(e.a0 + 1e-4, e.a1)), {
 			depth: .024,
 			bevelEnabled: !0,
 			bevelThickness: .004,
@@ -3829,7 +3834,7 @@ var Wt = j((e) => {
 	}), {
 		object: o,
 		update(e) {
-			let i = Vt(e), o = i.reduce((e, t) => e + t.value, 0), u = e.appearance === "semiCircular", d = e.variant === "donut";
+			let i = Ht(e), o = i.reduce((e, t) => e + t.value, 0), u = e.appearance === "semiCircular", d = e.variant === "donut";
 			if (u !== c.semi || d !== c.donut) {
 				c = {
 					semi: u,
@@ -3861,7 +3866,7 @@ var Wt = j((e) => {
 					let t = i;
 					H(d.mesh, "pointerenter", () => {
 						s[t].liftTo = .035;
-						let n = Vt(e), i = n.reduce((e, t) => e + t.value, 0);
+						let n = Ht(e), i = n.reduce((e, t) => e + t.value, 0);
 						r.setProperties({ text: `${n[t]?.label}: ${R(n[t]?.value ?? 0)}${i ? ` (${Math.round((n[t]?.value ?? 0) / i * 100)}%)` : ""}` });
 					}), H(d.mesh, "pointerleave", () => {
 						s[t].liftTo = 0, r.setProperties({ text: " " });
@@ -3876,7 +3881,7 @@ var Wt = j((e) => {
 			})), o);
 		}
 	};
-}), Gt = j((e) => {
+}), Kt = j((e) => {
 	let t = e.theme, n = new W(1, {
 		width: 260,
 		height: 260
@@ -3885,11 +3890,11 @@ var Wt = j((e) => {
 		gap: 24,
 		alignItems: "center",
 		width: "100%"
-	}), i = Ut(t);
+	}), i = Wt(t);
 	r.add(n.content, i.object);
 	let a = [], o = Math.PI * 1.5, s = (e, t) => {
 		let n = Math.min(.06, .34 / Math.max(1, e.rings)), r = .47 - e.ring * (n + .012), i = Math.PI / 2;
-		return new T(Ht(.5, .5, r - n, r, i - Math.max(1e-4, t) * o, i), {
+		return new T(Ut(.5, .5, r - n, r, i - Math.max(1e-4, t) * o, i), {
 			depth: .022,
 			bevelEnabled: !1,
 			curveSegments: 64
@@ -3903,7 +3908,7 @@ var Wt = j((e) => {
 	}), {
 		object: r,
 		update(e) {
-			let r = Vt(e), o = Math.max(1e-9, ...r.map((e) => e.value));
+			let r = Ht(e), o = Math.max(1e-9, ...r.map((e) => e.value));
 			r.forEach((e, i) => {
 				let c = t.series[i % t.series.length], l = a[i], u = !l || l.rings !== r.length;
 				l ||= a[i] = {
@@ -3920,21 +3925,21 @@ var Wt = j((e) => {
 			})), r.reduce((e, t) => e + t.value, 0));
 		}
 	};
-}), Kt = j((e) => {
+}), qt = j((e) => {
 	let t = e.theme, n = new W(14, {
 		width: "100%",
 		height: 44
-	}), r = new Dt(t, n, { yAxisWidth: 0 });
+	}), r = new Ot(t, n, { yAxisWidth: 0 });
 	r.yAxis.setProperties({ display: "none" }), r.xAxis.setProperties({ display: "none" });
 	let i = [], a = {}, o = () => {
-		let e = Vt(a), o = e.reduce((e, t) => e + t.value, 0), s = n.aspect, c = 0;
+		let e = Ht(a), o = e.reduce((e, t) => e + t.value, 0), s = n.aspect, c = 0;
 		e.forEach((e, l) => {
 			let u = t.series[l % t.series.length], d = i[l], f = o ? c / o * s : 0, p = o ? e.value / o * s : 0;
 			if (c += e.value, !d) {
-				d = i[l] = new Ot(u), d.depth = .024, d.start(f, 0, 0, 1, !0), n.add(d.mesh);
+				d = i[l] = new kt(u), d.depth = .024, d.start(f, 0, 0, 1, !0), n.add(d.mesh);
 				let e = l;
 				H(d.mesh, "pointerenter", () => {
-					let t = Vt(a), n = t.reduce((e, t) => e + t.value, 0);
+					let t = Ht(a), n = t.reduce((e, t) => e + t.value, 0);
 					r.say(`${t[e]?.label}: ${R(t[e]?.value ?? 0)}${n ? ` (${Math.round((t[e]?.value ?? 0) / n * 100)}%)` : ""}`), i[e].to.z = .015;
 				}), H(d.mesh, "pointerleave", () => {
 					r.say(""), i[e].to.z = 0;
@@ -3954,7 +3959,7 @@ var Wt = j((e) => {
 			color: t.series[n % t.series.length]
 		})));
 	};
-	return At(e, n, o, (e) => {
+	return jt(e, n, o, (e) => {
 		for (let t of i) t.step(e);
 	}), {
 		object: r.object,
@@ -3962,13 +3967,13 @@ var Wt = j((e) => {
 			a = e, o();
 		}
 	};
-}), qt = j((e) => {
+}), Jt = j((e) => {
 	let t = e.theme, n = new W(2.4, {
 		flexGrow: 1,
 		flexShrink: 1,
 		minWidth: 0,
 		height: 260
-	}), r = new Dt(t, n), i = [], a = /* @__PURE__ */ new Map(), o = {}, s = () => {
+	}), r = new Ot(t, n), i = [], a = /* @__PURE__ */ new Map(), o = {}, s = () => {
 		let e = (Array.isArray(o.datasets) ? o.datasets : []).map((e) => e?.props).filter((e) => !!e).map((e) => ({
 			name: String(e.name ?? ""),
 			points: (Array.isArray(e.points) ? e.points : []).map((e) => e?.props).filter(Boolean).map((e) => ({
@@ -3976,11 +3981,11 @@ var Wt = j((e) => {
 				y: z(e.y),
 				z: z(e.z)
 			})).filter((e) => e.x != null && e.y != null)
-		})), s = e.flatMap((e) => e.points), c = (e) => e.length ? xt(Math.min(...e), Math.max(...e), !1) : {
+		})), s = e.flatMap((e) => e.points), c = (e) => e.length ? St(Math.min(...e), Math.max(...e), !1) : {
 			min: 0,
 			max: 1
 		}, l = c(s.map((e) => e.x)), u = c(s.map((e) => e.y)), d = s.map((e) => e.z).filter((e) => e != null), f = d.length ? Math.max(...d.map(Math.abs), 1e-9) : 0;
-		r.setY(Nt(u.min, u.max)), r.setX(Nt(l.min, l.max).reverse(), "spread"), kt(n, t, 5, i);
+		r.setY(Pt(u.min, u.max)), r.setX(Pt(l.min, l.max).reverse(), "spread"), At(n, t, 5, i);
 		let p = n.aspect, m = /* @__PURE__ */ new Set();
 		e.forEach((e, i) => {
 			let o = t.series[i % t.series.length];
@@ -3989,10 +3994,10 @@ var Wt = j((e) => {
 				m.add(c);
 				let h = t.z != null && f ? .012 + Math.abs(t.z) / f * .07 : .014, g = new O((t.x - l.min) / (l.max - l.min) * p, (t.y - u.min) / (u.max - u.min), h), _ = a.get(c);
 				_ || (_ = {
-					mesh: V(wt, o, .92),
+					mesh: V(Tt, o, .92),
 					to: g,
 					s: 0
-				}, _.mesh.scale.setScalar(1e-4), _.mesh.position.copy(g), a.set(c, _), n.add(_.mesh), H(_.mesh, "pointerenter", () => r.say(`${e.name}: x ${R(t.x)}, y ${R(t.y)}${t.z == null ? "" : `, z ${R(t.z)}`}`)), H(_.mesh, "pointerleave", () => r.say(""))), _.to = g, _.mesh.userData.setColor(o), d.length ? _.stem || (_.stem = V(Ct, o, .35), _.stem.raycast = () => {}, n.add(_.stem)) : _.stem && (n.remove(_.stem), _.stem = void 0);
+				}, _.mesh.scale.setScalar(1e-4), _.mesh.position.copy(g), a.set(c, _), n.add(_.mesh), H(_.mesh, "pointerenter", () => r.say(`${e.name}: x ${R(t.x)}, y ${R(t.y)}${t.z == null ? "" : `, z ${R(t.z)}`}`)), H(_.mesh, "pointerleave", () => r.say(""))), _.to = g, _.mesh.userData.setColor(o), d.length ? _.stem || (_.stem = V(wt, o, .35), _.stem.raycast = () => {}, n.add(_.stem)) : _.stem && (n.remove(_.stem), _.stem = void 0);
 			});
 		});
 		for (let [e, t] of a) m.has(e) || (n.remove(t.mesh), t.stem && n.remove(t.stem), a.delete(e));
@@ -4001,7 +4006,7 @@ var Wt = j((e) => {
 			color: t.series[n % t.series.length]
 		})) : []), r.setCaption([o.xLabel, o.yLabel].filter(Boolean).join(" / "));
 	};
-	return At(e, n, s, (e) => {
+	return jt(e, n, s, (e) => {
 		for (let t of a.values()) t.s = U(t.s, .024, e, 120), t.mesh.position.lerp(t.to, 1 - Math.exp(-e / 140)), t.mesh.scale.setScalar(Math.max(1e-4, t.s)), t.stem && (t.stem.position.set(t.mesh.position.x - .002, t.mesh.position.y - .002, 0), t.stem.scale.set(.004, .004, Math.max(1e-4, t.mesh.position.z)));
 	}), {
 		object: r.object,
@@ -4009,18 +4014,18 @@ var Wt = j((e) => {
 			o = e, s();
 		}
 	};
-}), Jt = j((e) => {
+}), Yt = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		width: "100%"
-	}), n = new Ke(e.theme);
+	}), n = new qe(e.theme);
 	return t.add(n.object), {
 		object: t,
 		update(r) {
-			t.setProperties(Ce(e.theme, r.variant ?? "clear")), n.set(r.textMarkdown);
+			t.setProperties(we(e.theme, r.variant ?? "clear")), n.set(r.textMarkdown);
 		}
 	};
-}), Yt = {
+}), Xt = {
 	info: "info",
 	success: "circle-check",
 	warning: "triangle-alert",
@@ -4028,7 +4033,7 @@ var Wt = j((e) => {
 	danger: "circle-alert",
 	neutral: "message-square"
 };
-function Xt(e) {
+function Zt(e) {
 	let t = new m({
 		flexDirection: "row",
 		gap: 12,
@@ -4043,20 +4048,20 @@ function Xt(e) {
 		flexGrow: 1,
 		flexShrink: 1,
 		minWidth: 0
-	}), i = new N(e.theme, "small-heavy"), a = new Ke(e.theme, "small");
+	}), i = new N(e.theme, "small-heavy"), a = new qe(e.theme, "small");
 	return r.add(i.object, a.object), t.add(n.object, r), {
 		object: t,
 		set(r, o, s) {
-			let c = He(e.theme, r === "neutral" ? void 0 : r);
+			let c = Ue(e.theme, r === "neutral" ? void 0 : r);
 			t.setProperties({
 				backgroundColor: c.bg,
 				borderColor: c.fg
-			}), n.set(Yt[r] ?? "info"), n.style(20, c.fg), i.set(o), a.set(s ?? "");
+			}), n.set(Xt[r] ?? "info"), n.style(20, c.fg), i.set(o), a.set(s ?? "");
 		}
 	};
 }
-var Zt = j((e) => {
-	let t = Xt(e), n;
+var Qt = j((e) => {
+	let t = Zt(e), n;
 	return {
 		object: t.object,
 		update(r) {
@@ -4069,8 +4074,8 @@ var Zt = j((e) => {
 			n && clearTimeout(n);
 		}
 	};
-}), Qt = j((e) => {
-	let t = Xt(e);
+}), $t = j((e) => {
+	let t = Zt(e);
 	return {
 		object: t.object,
 		update(e) {
@@ -4078,7 +4083,7 @@ var Zt = j((e) => {
 		}
 	};
 });
-function $t(e, t) {
+function en(e, t) {
 	let n = new m({
 		width: "100%",
 		height: t,
@@ -4113,25 +4118,25 @@ function $t(e, t) {
 		}
 	};
 }
-var en = j((e) => {
-	let t = $t(e, 220);
-	return {
-		object: t.object,
-		update: (e) => t.set(e.src, e.alt)
-	};
-}), tn = j((e) => {
-	let t = $t(e, 260);
+var tn = j((e) => {
+	let t = en(e, 220);
 	return {
 		object: t.object,
 		update: (e) => t.set(e.src, e.alt)
 	};
 }), nn = j((e) => {
+	let t = en(e, 260);
+	return {
+		object: t.object,
+		update: (e) => t.set(e.src, e.alt)
+	};
+}), rn = j((e) => {
 	let t = new m({
 		flexDirection: "row",
 		flexWrap: "wrap",
 		gap: 10,
 		width: "100%"
-	}), n = [], r = -1, i = $t(e, 360), a = new m({
+	}), n = [], r = -1, i = en(e, 360), a = new m({
 		width: "100%",
 		flexDirection: "column",
 		gap: 6,
@@ -4159,7 +4164,7 @@ var en = j((e) => {
 						gap: 4,
 						width: "31.5%",
 						cursor: "pointer"
-					}), s = $t(e, 130), c = new N(e.theme, "small");
+					}), s = en(e, 130), c = new N(e.theme, "small");
 					i.add(s.object, c.object), i.setProperties({ onClick: () => {
 						r = r === a ? -1 : a, l();
 					} }), t.add(i), n[a] = o = {
@@ -4174,7 +4179,7 @@ var en = j((e) => {
 			l();
 		}
 	};
-}), rn = j((e) => {
+}), an = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		width: "100%",
@@ -4206,7 +4211,7 @@ var en = j((e) => {
 			r.setProperties({ text: e.language || "code" }), i.setProperties({ text: e.codeString || " " });
 		}
 	};
-}), an = j((e) => {
+}), on = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 2
@@ -4217,13 +4222,13 @@ var en = j((e) => {
 			n.set(e.heading), r.set(e.description);
 		}
 	};
-}), on = j((e) => {
+}), sn = j((e) => {
 	let t = new N(e.theme, "label");
 	return {
 		object: t.object,
 		update: (e) => t.set(e.text)
 	};
-}), sn = j((e) => {
+}), cn = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 0,
@@ -4273,7 +4278,7 @@ var en = j((e) => {
 						flexShrink: 1,
 						minWidth: 0,
 						paddingTop: 3
-					}), d = new N(e.theme, "small-heavy"), f = new Ke(e.theme, "small");
+					}), d = new N(e.theme, "small-heavy"), f = new qe(e.theme, "small");
 					u.add(d.object, f.object), r.add(i, u), t.add(r), n[a] = o = {
 						root: r,
 						num: c,
@@ -4288,7 +4293,7 @@ var en = j((e) => {
 			n.length && n[n.length - 1].line.setProperties({ display: "none" });
 		}
 	};
-}), cn = {
+}), ln = {
 	sm: {
 		font: 12,
 		py: 2,
@@ -4307,7 +4312,7 @@ var en = j((e) => {
 		px: 12,
 		icon: 16
 	}
-}, ln = class {
+}, un = class {
 	theme;
 	object;
 	icon = new I(14);
@@ -4325,7 +4330,7 @@ var en = j((e) => {
 		}), this.object.add(this.icon.object, this.label);
 	}
 	set(e, t = {}) {
-		let n = cn[t.size ?? "md"] ?? cn.md, r = He(this.theme, t.variant);
+		let n = ln[t.size ?? "md"] ?? ln.md, r = Ue(this.theme, t.variant);
 		this.object.setProperties({
 			paddingX: n.px,
 			paddingY: n.py,
@@ -4335,16 +4340,16 @@ var en = j((e) => {
 			fontSize: n.font,
 			color: r.fg
 		});
-		let i = Re(t.icon);
+		let i = ze(t.icon);
 		this.icon.object.setProperties({ display: i ? "flex" : "none" }), i && (this.icon.set(i.name, i.category), this.icon.style(n.icon, r.fg));
 	}
-}, un = j((e) => {
-	let t = new ln(e.theme);
+}, dn = j((e) => {
+	let t = new un(e.theme);
 	return {
 		object: t.object,
 		update: (e) => t.set(e.text, e)
 	};
-}), dn = j((e) => {
+}), fn = j((e) => {
 	let t = new m({
 		flexDirection: "row",
 		flexWrap: "wrap",
@@ -4355,12 +4360,12 @@ var en = j((e) => {
 		update(r) {
 			let i = (r.tags ?? []).filter((e) => e != null);
 			i.forEach((i, a) => {
-				n[a] || (n[a] = new ln(e.theme), t.add(n[a].object)), n[a].set(i, { size: r.size });
+				n[a] || (n[a] = new un(e.theme), t.add(n[a].object)), n[a].set(i, { size: r.size });
 			});
 			for (let e of n.splice(i.length)) A(e.object);
 		}
 	};
-}), fn = j((e) => {
+}), pn = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		width: "100%"
@@ -4426,7 +4431,7 @@ var en = j((e) => {
 			for (let e of n.splice(a.length)) A(e.root);
 		}
 	};
-}), pn = class {
+}), mn = class {
 	ctx;
 	object;
 	badge;
@@ -4477,7 +4482,7 @@ var en = j((e) => {
 			color: t.color.accent,
 			fontWeight: "semi-bold",
 			flexShrink: 0
-		}), this.object.add(this.badge, n, this.cta.object), this.object.setProperties({ onClick: Te(() => !e.isStreaming && !!this.props.action, () => e.triggerAction(this.props.title, this.props.action)) });
+		}), this.object.add(this.badge, n, this.cta.object), this.object.setProperties({ onClick: Ee(() => !e.isStreaming && !!this.props.action, () => e.triggerAction(this.props.title, this.props.action)) });
 	}
 	set(e, t, n = "number", r = !1) {
 		this.props = e;
@@ -4499,7 +4504,7 @@ var en = j((e) => {
 			hover: a ? { backgroundColor: this.ctx.theme.color.sunk } : {}
 		});
 	}
-}, mn = j((e) => {
+}, hn = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		width: "100%"
@@ -4509,13 +4514,13 @@ var en = j((e) => {
 		update(r) {
 			let i = (r.items ?? []).map((e) => e?.props).filter((e) => !!e);
 			i.forEach((i, a) => {
-				n[a] || (n[a] = new pn(e), t.add(n[a].object)), n[a].set(i, a, r.variant, r.size === "small");
+				n[a] || (n[a] = new mn(e), t.add(n[a].object)), n[a].set(i, a, r.variant, r.size === "small");
 			});
 			for (let e of n.splice(i.length)) A(e.object);
 		}
 	};
-}), hn = j((e) => {
-	let t = new pn(e);
+}), gn = j((e) => {
+	let t = new mn(e);
 	return {
 		object: t.object,
 		update: (e) => t.set(e, 0, e.image ? "image" : "number")
@@ -4547,12 +4552,12 @@ var en = j((e) => {
 		this.registered && this.ctx.scope.validator?.unregisterField(this.registered), this.registered = void 0;
 	}
 };
-function gn(e) {
+function _n(e) {
 	if (!a(e)) return;
 	let t = e.props.name;
 	return t && typeof t == "object" && typeof t.name == "string" ? t.name : typeof t == "string" ? t : void 0;
 }
-var _n = () => typeof document < "u", vn = class {
+var vn = () => typeof document < "u", yn = class {
 	object;
 	input;
 	fallback;
@@ -4577,7 +4582,7 @@ var _n = () => typeof document < "u", vn = class {
 			...M(n, "body"),
 			width: "100%"
 		};
-		if (_n()) {
+		if (vn()) {
 			let e = {
 				...r,
 				placeholder: "",
@@ -4618,7 +4623,7 @@ var _n = () => typeof document < "u", vn = class {
 			minHeight: t.rows ? t.rows * 22 + 18 : void 0
 		});
 	}
-}, yn = j((e) => {
+}, bn = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 16,
@@ -4649,7 +4654,7 @@ var _n = () => typeof document < "u", vn = class {
 			o.set(e.fields, t), s.set(e.buttons, t);
 		}
 	};
-}), bn = j((e) => {
+}), xn = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 6,
@@ -4669,14 +4674,14 @@ var _n = () => typeof document < "u", vn = class {
 	return {
 		object: t,
 		update(t) {
-			let r = gn(t.input), l = r ? e.scope.validator?.getFieldError(r) : void 0, u = a(t.input) && t.input.props.rules?.required === !0;
+			let r = _n(t.input), l = r ? e.scope.validator?.getFieldError(r) : void 0, u = a(t.input) && t.input.props.rules?.required === !0;
 			n.set(t.label ? `${t.label}${u ? " *" : ""}` : ""), c.set(t.input), o.object.setProperties({ display: l ? "flex" : "none" }), s.set(l ?? t.hint ?? ""), s.object.setProperties({ color: l ? e.theme.color.danger : e.theme.color.muted }), i.setProperties({ display: l || t.hint ? "flex" : "none" });
 		}
 	};
 });
-function xn(e) {
+function Sn(e) {
 	return j((t) => {
-		let n = new vn(t, e), r = new G(t), i = t.stateField("", void 0);
+		let n = new yn(t, e), r = new G(t), i = t.stateField("", void 0);
 		return n.onChange = (e) => {
 			i.setValue(e), r.clear(i.name);
 		}, n.onFocus = () => r.clear(i.name), n.onBlur = (e) => r.validate(i.name, e), {
@@ -4693,7 +4698,7 @@ function xn(e) {
 		};
 	});
 }
-var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) => e?.props).filter((e) => !!e && e.value != null), Tn = j((e) => {
+var Cn = Sn(!1), wn = Sn(!0), Tn = (e) => (Array.isArray(e) ? e : []).map((e) => e?.props).filter((e) => !!e && e.value != null), En = j((e) => {
 	let t = e.theme, n = new m({
 		flexDirection: "column",
 		width: "100%"
@@ -4729,7 +4734,7 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 		update(n) {
 			let u = e.stateField(n.name, n.value);
 			c.sync(u.name, n.rules, () => e.stateField(n.name, n.value).value);
-			let d = wn(n.items), f = d.find((e) => e.value === u.value);
+			let d = Tn(n.items), f = d.find((e) => e.value === u.value);
 			i.set(f?.label ?? n.placeholder ?? "Select…"), i.object.setProperties({ color: f ? t.color.text : t.color.muted }), r.setProperties({
 				height: n.size === "small" ? 32 : n.size === "large" ? 48 : 40,
 				opacity: e.isStreaming ? .6 : 1
@@ -4763,7 +4768,7 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 		},
 		dispose: () => c.release()
 	};
-}), En = [
+}), Dn = [
 	"January",
 	"February",
 	"March",
@@ -4776,7 +4781,7 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 	"October",
 	"November",
 	"December"
-], Dn = (e) => String(e).padStart(2, "0"), On = (e) => `${e.getFullYear()}-${Dn(e.getMonth() + 1)}-${Dn(e.getDate())}`, kn = (e) => {
+], On = (e) => String(e).padStart(2, "0"), kn = (e) => `${e.getFullYear()}-${On(e.getMonth() + 1)}-${On(e.getDate())}`, An = (e) => {
 	if (e instanceof Date) return isNaN(e.getTime()) ? void 0 : e;
 	let t = typeof e == "string" ? e.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
 	if (t) return new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3]));
@@ -4784,11 +4789,11 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 		let t = new Date(e);
 		return isNaN(t.getTime()) ? void 0 : t;
 	}
-}, An = (e, t) => !!e && !!t && e.toDateString() === t.toDateString(), jn = (e) => e ? e.toLocaleDateString("en-US", {
+}, jn = (e, t) => !!e && !!t && e.toDateString() === t.toDateString(), Mn = (e) => e ? e.toLocaleDateString("en-US", {
 	month: "short",
 	day: "numeric",
 	year: "numeric"
-}) : "", Mn = j((e) => {
+}) : "", Nn = j((e) => {
 	let t = e.theme, n = new m({
 		flexDirection: "column",
 		gap: 8,
@@ -4863,11 +4868,11 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 		update(n) {
 			let r = e.stateField(n.name, n.value);
 			f.sync(r.name, n.rules, () => e.stateField(n.name, n.value).value);
-			let i = n.mode === "range", a = r.value, o = kn(i ? a?.from : r.value), s = i ? kn(a?.to) : void 0;
-			o && !h && (p = new Date(o.getFullYear(), o.getMonth(), 1), h = !0), c.set(`${En[p.getMonth()]} ${p.getFullYear()}`);
+			let i = n.mode === "range", a = r.value, o = An(i ? a?.from : r.value), s = i ? An(a?.to) : void 0;
+			o && !h && (p = new Date(o.getFullYear(), o.getMonth(), 1), h = !0), c.set(`${Dn[p.getMonth()]} ${p.getFullYear()}`);
 			let l = p.getDay(), m = new Date(p.getFullYear(), p.getMonth() + 1, 0).getDate();
 			for (let n = 0; n < 42; n++) {
-				let a = d[7 + n], c = n - l + 1, u = c >= 1 && c <= m, h = new Date(p.getFullYear(), p.getMonth(), c), g = u && (An(h, o) || An(h, s)), _ = u && i && o && s && h > o && h < s;
+				let a = d[7 + n], c = n - l + 1, u = c >= 1 && c <= m, h = new Date(p.getFullYear(), p.getMonth(), c), g = u && (jn(h, o) || jn(h, s)), _ = u && i && o && s && h > o && h < s;
 				a.root.setProperties({
 					display: n >= 35 && l + m <= 35 ? "none" : "flex",
 					backgroundColor: g ? t.color.accent : _ ? "#f8e2d9" : void 0,
@@ -4876,10 +4881,10 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 					transformTranslateZ: g ? t.lift.control : 0,
 					onClick: () => {
 						if (!u || e.isStreaming) return;
-						let t = On(h);
-						i && (t = !o || o && s || h < o ? { from: On(h) } : {
-							from: On(o),
-							to: On(h)
+						let t = kn(h);
+						i && (t = !o || o && s || h < o ? { from: kn(h) } : {
+							from: kn(o),
+							to: kn(h)
 						}), r.setValue(t), f.validate(r.name, t);
 					}
 				}), a.label.setProperties({
@@ -4888,11 +4893,11 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 					fontWeight: g ? "bold" : "normal"
 				});
 			}
-			u.set(i ? o ? `${jn(o)} – ${s ? jn(s) : "…"}` : "Pick a start and end date" : o ? jn(o) : "Pick a date");
+			u.set(i ? o ? `${Mn(o)} – ${s ? Mn(s) : "…"}` : "Pick a start and end date" : o ? Mn(o) : "Pick a date");
 		},
 		dispose: () => f.release()
 	};
-}), Nn = j((e) => {
+}), Pn = j((e) => {
 	let t = e.theme, n = new m({
 		flexDirection: "column",
 		gap: 8,
@@ -4975,7 +4980,7 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 		},
 		dispose: () => h.release()
 	};
-}), Pn = (e) => (Array.isArray(e) ? e : []).map((e) => e?.props).filter((e) => !!e), Fn = class {
+}), Fn = (e) => (Array.isArray(e) ? e : []).map((e) => e?.props).filter((e) => !!e), In = class {
 	ctx;
 	kind;
 	object;
@@ -5036,7 +5041,7 @@ var Sn = xn(!1), Cn = xn(!0), wn = (e) => (Array.isArray(e) ? e : []).map((e) =>
 		});
 	}
 };
-function In(e) {
+function Ln(e) {
 	return j((t) => {
 		let n = new m({
 			flexDirection: "column",
@@ -5046,7 +5051,7 @@ function In(e) {
 		return {
 			object: n,
 			update(a) {
-				let o = t.stateField(a.name, a.value), s = Pn(a.items).filter((e) => e.name != null), c = () => {
+				let o = t.stateField(a.name, a.value), s = Fn(a.items).filter((e) => e.name != null), c = () => {
 					let e = t.stateField(a.name, a.value).value, n = {};
 					for (let t of s) n[t.name] = e?.[t.name] ?? t.defaultChecked ?? !1;
 					return n;
@@ -5067,7 +5072,7 @@ function In(e) {
 				}
 				let l = c();
 				s.forEach((a, s) => {
-					r[s] || (r[s] = new Fn(t, e), n.add(r[s].object)), r[s].set(a, l[a.name], () => {
+					r[s] || (r[s] = new In(t, e), n.add(r[s].object)), r[s].set(a, l[a.name], () => {
 						let t = {
 							...c(),
 							[a.name]: !c()[a.name]
@@ -5081,7 +5086,7 @@ function In(e) {
 		};
 	});
 }
-var Ln = In("box"), Rn = In("switch"), zn = j((e) => {
+var Rn = Ln("box"), zn = Ln("switch"), Bn = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 6,
@@ -5092,9 +5097,9 @@ var Ln = In("box"), Rn = In("switch"), zn = j((e) => {
 		update(i) {
 			let a = e.stateField(i.name, i.value);
 			r.sync(a.name, i.rules, () => e.stateField(i.name, i.value).value);
-			let o = a.value ?? i.defaultValue, s = Pn(i.items).filter((e) => e.value != null);
+			let o = a.value ?? i.defaultValue, s = Fn(i.items).filter((e) => e.value != null);
 			s.forEach((i, s) => {
-				n[s] || (n[s] = new Fn(e, "radio"), t.add(n[s].object)), n[s].set(i, i.value === o, () => {
+				n[s] || (n[s] = new In(e, "radio"), t.add(n[s].object)), n[s].set(i, i.value === o, () => {
 					a.setValue(i.value), r.validate(a.name, i.value);
 				});
 			});
@@ -5102,8 +5107,8 @@ var Ln = In("box"), Rn = In("switch"), zn = j((e) => {
 		},
 		dispose: () => r.release()
 	};
-}), Bn = (e) => e.filter((e) => typeof e == "string");
-function Vn(e, t, n) {
+}), Vn = (e) => e.filter((e) => typeof e == "string");
+function Hn(e, t, n) {
 	if (e === "single") {
 		for (let e of [t, n]) {
 			if (typeof e == "string") return e ? [e] : [];
@@ -5111,21 +5116,21 @@ function Vn(e, t, n) {
 		}
 		return [];
 	}
-	return Array.isArray(t) ? Bn(t) : typeof t == "string" ? t ? [t] : [] : Array.isArray(n) ? Bn(n) : typeof n == "string" && n ? [n] : [];
+	return Array.isArray(t) ? Vn(t) : typeof t == "string" ? t ? [t] : [] : Array.isArray(n) ? Vn(n) : typeof n == "string" && n ? [n] : [];
 }
-function Hn(e, t) {
+function Un(e, t) {
 	if (e === "single") return typeof t == "string" ? t || void 0 : Array.isArray(t) && typeof t[0] == "string" && t[0] || void 0;
-	if (Array.isArray(t)) return Bn(t);
+	if (Array.isArray(t)) return Vn(t);
 	if (typeof t == "string") return t ? [t] : [];
 }
-function Un(e) {
+function Wn(e) {
 	let t = new G(e);
 	return {
 		rules: t,
 		sync(n) {
-			let r = n.type === "multiple" ? "multiple" : "single", i = n.name, a = e.view.getFieldValue(e.scope.formName, i), o = Vn(r, a, n.defaultValue);
-			return e.isStreaming || e.applyDefault(i, a, Hn(r, n.defaultValue)), t.sync(i, n.rules, () => {
-				let t = Vn(r, e.view.getFieldValue(e.scope.formName, i), n.defaultValue);
+			let r = n.type === "multiple" ? "multiple" : "single", i = n.name, a = e.view.getFieldValue(e.scope.formName, i), o = Hn(r, a, n.defaultValue);
+			return e.isStreaming || e.applyDefault(i, a, Un(r, n.defaultValue)), t.sync(i, n.rules, () => {
+				let t = Hn(r, e.view.getFieldValue(e.scope.formName, i), n.defaultValue);
 				return r === "single" ? t[0] : t;
 			}), {
 				selection: o,
@@ -5138,13 +5143,13 @@ function Un(e) {
 		}
 	};
 }
-var Wn = j((e) => {
+var Gn = j((e) => {
 	let t = e.theme, n = new m({
 		flexDirection: "row",
 		flexWrap: "wrap",
 		gap: 8,
 		width: "100%"
-	}), r = [], i = Un(e);
+	}), r = [], i = Wn(e);
 	return {
 		object: n,
 		update(a) {
@@ -5172,7 +5177,7 @@ var Wn = j((e) => {
 						label: o
 					};
 				}
-				let l = o.includes(i.value), u = i.disabled || e.isStreaming, d = Re(i.icon);
+				let l = o.includes(i.value), u = i.disabled || e.isStreaming, d = ze(i.icon);
 				c.icon.object.setProperties({ display: d ? "flex" : "none" }), d && c.icon.set(d.name, d.category), c.icon.style(14, l ? t.color.accentText : t.color.text), c.label.setProperties({
 					text: i.label ?? i.value,
 					color: l ? t.color.accentText : t.color.text
@@ -5189,13 +5194,13 @@ var Wn = j((e) => {
 		},
 		dispose: () => i.rules.release()
 	};
-}), Gn = j((e) => {
+}), Kn = j((e) => {
 	let t = e.theme, n = new m({
 		flexDirection: "row",
 		flexWrap: "wrap",
 		gap: 10,
 		width: "100%"
-	}), r = [], i = Un(e);
+	}), r = [], i = Wn(e);
 	return {
 		object: n,
 		update(o) {
@@ -5232,7 +5237,7 @@ var Wn = j((e) => {
 						tick: c
 					};
 				}
-				let u = s.includes(i.value), d = i.disabled || e.isStreaming, f = i.topContent, p = Re(f), h = a(f) && f.typeName === "Image" ? f.props.src : void 0;
+				let u = s.includes(i.value), d = i.disabled || e.isStreaming, f = i.topContent, p = ze(f), h = a(f) && f.typeName === "Image" ? f.props.src : void 0;
 				l.icon.object.setProperties({ display: p ? "flex" : "none" }), p && l.icon.set(p.name, p.category), l.icon.style(22, u ? t.color.accent : t.color.text), l.img.setProperties({
 					display: h ? "flex" : "none",
 					src: F(e, h)
@@ -5251,25 +5256,25 @@ var Wn = j((e) => {
 	};
 });
 // src/components/actions.ts
-function Kn(t) {
+function qn(t) {
 	let n = t;
 	return !n?.steps || n.steps.some((t) => t.type === e.ToAssistant || t.type === "custom_action" || t.type === e.Run && t.refType === "mutation");
 }
 // src/components/layout.ts
-var qn = j((e) => {
+var Jn = j((e) => {
 	let t = new m({ flexDirection: "column" }), n = e.slot(t);
 	return {
 		object: t,
 		update(r) {
 			let i = r.wrap && r.justify === "between" ? "start" : r.justify;
-			t.setProperties(ye(e.theme, {
+			t.setProperties(be(e.theme, {
 				...r,
 				justify: i
 			})), n.set(r.children);
 		}
 	};
-}), Jn = j((e) => {
-	let t = Se(e.theme, "card", {
+}), Yn = j((e) => {
+	let t = Ce(e.theme, "card", {
 		flexGrow: 1,
 		flexShrink: 1,
 		flexBasis: 0,
@@ -5279,12 +5284,12 @@ var qn = j((e) => {
 		object: t,
 		update(r) {
 			t.setProperties({
-				...Ce(e.theme, r.variant ?? "card"),
-				...ye(e.theme, r)
+				...we(e.theme, r.variant ?? "card"),
+				...be(e.theme, r)
 			}), n.set(r.children);
 		}
 	};
-}), Yn = j((e) => {
+}), Xn = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 4
@@ -5295,36 +5300,36 @@ var qn = j((e) => {
 			n.set(e.title), r.set(e.subtitle);
 		}
 	};
-}), Xn = {
+}), Zn = {
 	small: "small",
 	default: "body",
 	large: "large",
 	"small-heavy": "small-heavy",
 	"large-heavy": "large-heavy"
-}, Zn = j((e) => {
-	let t = new Ke(e.theme, "body");
+}, Qn = j((e) => {
+	let t = new qe(e.theme, "body");
 	return {
 		object: t.object,
 		update(e) {
-			t.set(e.text, Xn[e.size ?? "default"] ?? "body");
+			t.set(e.text, Zn[e.size ?? "default"] ?? "body");
 		}
 	};
-}), Qn = j((e) => {
+}), $n = j((e) => {
 	let t = { label: "" }, n = new N(e.theme, "label", "", {
 		color: void 0,
 		fontSize: void 0,
 		fontWeight: void 0
 	}), r = new m({});
-	return r.add(n.object), r.setProperties({ onClick: Te(() => !e.isStreaming, () => {
+	return r.add(n.object), r.setProperties({ onClick: Ee(() => !e.isStreaming, () => {
 		let n = t.variant ?? "primary";
-		e.scope.validator && n === "primary" && Kn(t.action) && !e.scope.validator.validateForm() || e.triggerAction(t.label, t.action);
+		e.scope.validator && n === "primary" && qn(t.action) && !e.scope.validator.validateForm() || e.triggerAction(t.label, t.action);
 	}) }), {
 		object: r,
 		update(i) {
 			t = i, r.setProperties(P(e.theme, i.variant ?? "primary", i.type === "destructive", i.size ?? "medium", e.isStreaming)), n.set(i.label);
 		}
 	};
-}), $n = j((e) => {
+}), er = j((e) => {
 	let t = new m({
 		flexWrap: "wrap",
 		gap: e.theme.space.s
@@ -5339,7 +5344,7 @@ var qn = j((e) => {
 			}), n.set(e.buttons);
 		}
 	};
-}), er = j((e) => {
+}), tr = j((e) => {
 	let t = new m({
 		backgroundColor: e.theme.color.border,
 		flexShrink: 0
@@ -5358,7 +5363,7 @@ var qn = j((e) => {
 			});
 		}
 	};
-}), tr = (e) => (Array.isArray(e) ? e : []).map((e) => e?.props).filter((e) => !!e && e.value != null), nr = j((e) => {
+}), nr = (e) => (Array.isArray(e) ? e : []).map((e) => e?.props).filter((e) => !!e && e.value != null), rr = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 12,
@@ -5376,22 +5381,30 @@ var qn = j((e) => {
 		width: "100%"
 	});
 	t.add(n, r);
-	let i = [], a = [], o = "", s = !1, c = null;
+	let i = [], a = [], o = "", s = "", c = !1, l = 0, u = 0, d = 0, f, p = (t) => {
+		let n = f?.size.peek()?.[1] ?? 0;
+		if (e.isStreaming && n < l) return !0;
+		d += t;
+		let i = Math.min(1, d / 350);
+		l = n + (u - n) * (1 - i) ** 3;
+		let a = i >= 1 || l - n < 1;
+		return a && (l = 0), r.setProperties({ minHeight: l }), !a;
+	}, h = null;
 	return {
 		object: t,
 		update(t) {
-			let l = tr(t.items);
-			if (l.length && !l.some((e) => e.value === o) && (o = l[0].value), !s) {
+			let g = nr(t.items);
+			if (g.length && !g.some((e) => e.value === o) && (o = g[0].value), !c) {
 				let t = {}, n = null;
-				for (let e of l) {
+				for (let e of g) {
 					let r = JSON.stringify(e.content ?? null).length;
-					t[e.value] = r, r > (c?.[e.value] ?? 0) && (n = e.value);
+					t[e.value] = r, r > (h?.[e.value] ?? 0) && (n = e.value);
 				}
-				c && e.isStreaming && n && (o = n), c = t;
+				h && e.isStreaming && n && (o = n), h = t;
 			}
-			l.forEach((t, c) => {
-				let l = i[c];
-				if (!l) {
+			g.forEach((t, h) => {
+				let g = i[h];
+				if (!g) {
 					let t = new m({
 						paddingX: 14,
 						paddingY: 7,
@@ -5402,7 +5415,7 @@ var qn = j((e) => {
 						...M(e.theme, "label"),
 						text: ""
 					});
-					t.add(o), n.add(t), i[c] = l = {
+					t.add(o), n.add(t), i[h] = g = {
 						root: t,
 						label: o
 					};
@@ -5411,29 +5424,36 @@ var qn = j((e) => {
 						gap: 12,
 						width: "100%"
 					});
-					r.add(s), a[c] = {
+					r.add(s), a[h] = {
 						root: s,
 						slot: e.slot(s)
 					};
 				}
-				let u = t.value === o;
-				l.label.setProperties({
+				let _ = t.value === o;
+				if (g.label.setProperties({
 					text: t.trigger ?? t.value ?? "",
-					color: u ? e.theme.color.text : e.theme.color.muted
-				}), l.root.setProperties({
-					backgroundColor: u ? e.theme.color.surface : void 0,
-					transformTranslateZ: u ? e.theme.lift.control : 0,
-					hover: u ? {} : { backgroundColor: e.theme.color.surface },
+					color: _ ? e.theme.color.text : e.theme.color.muted
+				}), g.root.setProperties({
+					backgroundColor: _ ? e.theme.color.surface : void 0,
+					transformTranslateZ: _ ? e.theme.lift.control : 0,
+					hover: _ ? {} : { backgroundColor: e.theme.color.surface },
 					onClick: () => {
-						s = !0, o = t.value, e.invalidate();
+						c = !0, o = t.value, e.invalidate();
 					}
-				}), a[c].root.setProperties({ display: u ? "flex" : "none" }), a[c].slot.set(t.content);
+				}), _ && s !== o) {
+					let t = s ? r.size.peek()?.[1] ?? 0 : 0;
+					if (s = o, f = a[h].root, t > l) {
+						let n = l > 0;
+						l = u = t, d = 0, r.setProperties({ minHeight: l }), n || e.onFrame(p);
+					}
+				}
+				a[h].root.setProperties({ display: _ ? "flex" : "none" }), a[h].slot.set(t.content);
 			});
-			for (let e of i.splice(l.length)) A(e.root);
-			for (let e of a.splice(l.length)) e.slot.clear(), A(e.root);
+			for (let e of i.splice(g.length)) A(e.root);
+			for (let e of a.splice(g.length)) e.slot.clear(), A(e.root);
 		}
 	};
-}), rr = j((e) => {
+}), ir = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		width: "100%",
@@ -5445,7 +5465,7 @@ var qn = j((e) => {
 	return {
 		object: t,
 		update(i) {
-			let a = tr(i.items);
+			let a = nr(i.items);
 			a.forEach((i, a) => {
 				let o = n[a];
 				if (!o) {
@@ -5489,7 +5509,7 @@ var qn = j((e) => {
 			for (let e of n.splice(a.length)) e.slot.clear(), A(e.root);
 		}
 	};
-}), ir = j((e) => {
+}), ar = j((e) => {
 	let t = new m({
 		flexDirection: "column",
 		gap: 8,
@@ -5526,7 +5546,7 @@ var qn = j((e) => {
 					};
 				}
 				o.root.setProperties({
-					...Ce(e.theme, t.variant ?? "card"),
+					...we(e.theme, t.variant ?? "card"),
 					transformTranslateZ: e.theme.lift.control
 				}), o.slot.set(r);
 			});
@@ -5537,11 +5557,11 @@ var qn = j((e) => {
 			});
 		}
 	};
-}), ar = {
+}), or = {
 	sm: 420,
 	md: 560,
 	lg: 700
-}, or = j((e) => {
+}, sr = j((e) => {
 	let t = new m({ display: "none" }), n = new m({
 		alignItems: "center",
 		justifyContent: "flex-start",
@@ -5588,7 +5608,7 @@ var qn = j((e) => {
 		object: t,
 		update(t) {
 			let r = e.stateField("open", t.open), a = r.value === !0 || r.value === "true";
-			f = (e) => r.setValue(e), o.set(t.title), i.setProperties({ width: ar[t.size ?? "md"] ?? 560 }), u.set(t.children), a && !d && (d = e.portal(n)), !a && d && (d(), d = void 0);
+			f = (e) => r.setValue(e), o.set(t.title), i.setProperties({ width: or[t.size ?? "md"] ?? 560 }), u.set(t.children), a && !d && (d = e.portal(n)), !a && d && (d(), d = void 0);
 		},
 		dispose() {
 			d?.(), u.clear(), A(n);
@@ -5597,8 +5617,8 @@ var qn = j((e) => {
 }), K = j(() => ({
 	object: new m({ display: "none" }),
 	update() {}
-})), sr = 10;
-function cr(e, t = !1) {
+})), cr = 10;
+function lr(e, t = !1) {
 	let n = new m({
 		flexGrow: 1,
 		flexShrink: 1,
@@ -5619,28 +5639,28 @@ function cr(e, t = !1) {
 		slot: e.slot(n)
 	};
 }
-var lr = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "" : String(e), ur = {
-	Stack: qn,
-	Tabs: nr,
+var ur = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "" : String(e), dr = {
+	Stack: Jn,
+	Tabs: rr,
 	TabItem: K,
-	Accordion: rr,
+	Accordion: ir,
 	AccordionItem: K,
-	Steps: sn,
+	Steps: cn,
 	StepsItem: K,
-	Carousel: ir,
-	Separator: er,
-	Modal: or,
-	Card: Jn,
-	CardHeader: Yn,
-	TextContent: Zn,
-	MarkDownRenderer: Jt,
-	Callout: Zt,
-	TextCallout: Qt,
-	Image: en,
-	ImageBlock: tn,
-	ImageGallery: nn,
-	CodeBlock: rn,
-	InlineHeader: an,
+	Carousel: ar,
+	Separator: tr,
+	Modal: sr,
+	Card: Yn,
+	CardHeader: Xn,
+	TextContent: Qn,
+	MarkDownRenderer: Yt,
+	Callout: Qt,
+	TextCallout: $t,
+	Image: tn,
+	ImageBlock: nn,
+	ImageGallery: rn,
+	CodeBlock: an,
+	InlineHeader: on,
 	Table: j((e) => {
 		let t = e.theme, n = new m({
 			flexDirection: "column",
@@ -5677,11 +5697,11 @@ var lr = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "
 					label: e.label ?? "",
 					data: Array.isArray(e.data) ? e.data : e.data == null ? [] : [e.data],
 					type: e.type
-				})), c = s.length ? Math.max(0, ...s.map((e) => e.data.length)) : 0, l = Math.max(1, Math.ceil(c / sr));
+				})), c = s.length ? Math.max(0, ...s.map((e) => e.data.length)) : 0, l = Math.max(1, Math.ceil(c / cr));
 				h = Math.min(h, l - 1);
-				let u = h * sr, g = Math.max(0, Math.min(sr, c - u));
+				let u = h * cr, g = Math.max(0, Math.min(cr, c - u));
 				s.forEach((t, n) => {
-					f[n] || i.add((f[n] = cr(e, !0)).root), f[n].text.setProperties({ text: t.label }), f[n].root.setProperties({ justifyContent: t.type === "number" ? "flex-end" : "flex-start" });
+					f[n] || i.add((f[n] = lr(e, !0)).root), f[n].text.setProperties({ text: t.label }), f[n].root.setProperties({ justifyContent: t.type === "number" ? "flex-end" : "flex-start" });
 				});
 				for (let e of f.splice(s.length)) A(e.root);
 				for (let n = 0; n < g; n++) {
@@ -5700,10 +5720,10 @@ var lr = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "
 						};
 					}
 					s.forEach((t, r) => {
-						i.cells[r] || i.root.add((i.cells[r] = cr(e)).root);
+						i.cells[r] || i.root.add((i.cells[r] = lr(e)).root);
 						let a = i.cells[r], o = t.data[u + n], s = typeof o == "object" && !!o;
 						a.text.setProperties({
-							text: s ? "" : lr(o),
+							text: s ? "" : ur(o),
 							display: s ? "none" : "flex",
 							fontWeight: t.type === "number" ? "medium" : "normal"
 						}), a.slot.set(s ? o : null), a.root.setProperties({ justifyContent: t.type === "number" ? "flex-end" : "flex-start" });
@@ -5788,7 +5808,7 @@ var lr = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "
 					...e,
 					values: [...e.values]
 				}]))), s.forEach((t, n) => {
-					u[n] || i.add((u[n] = cr(e, !0)).root), u[n].text.setProperties({ text: t.header ?? t.key ?? "" });
+					u[n] || i.add((u[n] = lr(e, !0)).root), u[n].text.setProperties({ text: t.header ?? t.key ?? "" });
 				});
 				for (let e of u.splice(s.length)) A(e.root);
 				f.forEach((n, i) => {
@@ -5814,7 +5834,7 @@ var lr = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "
 								flexBasis: 0,
 								minWidth: 0,
 								padding: 4
-							}), r = new vn(e);
+							}), r = new yn(e);
 							r.object.setProperties({
 								borderWidth: 0,
 								paddingY: 6,
@@ -5853,68 +5873,68 @@ var lr = (e) => typeof e == "number" ? e.toLocaleString("en-US") : e == null ? "
 			}
 		};
 	}),
-	BarChart: Pt,
-	LineChart: Lt,
-	AreaChart: Rt,
-	RadarChart: Bt,
-	HorizontalBarChart: Ft,
+	BarChart: Ft,
+	LineChart: Rt,
+	AreaChart: zt,
+	RadarChart: Vt,
+	HorizontalBarChart: It,
 	Series: K,
-	PieChart: Wt,
-	RadialChart: Gt,
-	SingleStackedBarChart: Kt,
+	PieChart: Gt,
+	RadialChart: Kt,
+	SingleStackedBarChart: qt,
 	Slice: K,
-	ScatterChart: qt,
+	ScatterChart: Jt,
 	ScatterSeries: K,
 	Point: K,
-	Form: yn,
-	FormControl: bn,
-	Label: on,
-	Input: Sn,
-	TextArea: Cn,
-	Select: Tn,
+	Form: bn,
+	FormControl: xn,
+	Label: sn,
+	Input: Cn,
+	TextArea: wn,
+	Select: En,
 	SelectItem: K,
-	DatePicker: Mn,
-	Slider: Nn,
-	CheckBoxGroup: Ln,
+	DatePicker: Nn,
+	Slider: Pn,
+	CheckBoxGroup: Rn,
 	CheckBoxItem: K,
-	RadioGroup: zn,
+	RadioGroup: Bn,
 	RadioItem: K,
-	SwitchGroup: Rn,
+	SwitchGroup: zn,
 	SwitchItem: K,
-	Chips: Wn,
+	Chips: Gn,
 	ChipItem: K,
-	OptionCards: Gn,
+	OptionCards: Kn,
 	OptionCard: K,
-	Button: Qn,
-	Buttons: $n,
-	IconButton: Ve,
-	TagBlock: dn,
-	Tag: un,
-	Icon: ze,
-	EntityList: fn,
-	ListBlock: mn,
-	ListItem: hn,
-	SnippetCardBlock: mt,
-	SnippetCardItem: ot,
-	OverviewCardBlock: ht,
-	OverviewCardItem: st,
-	ContextCardBlock: gt,
-	ContextCardItem: ct,
-	CompositeCardBlock: _t,
-	CompositeCardItem: lt,
-	VisualCardBlock: vt,
-	VisualCardItem: ut,
-	Text: Xe,
-	BoldText: Ze,
-	IconText: $e,
-	ImageText: et,
-	ImageTextLarge: tt,
-	MetricIndicatorInline: rt,
-	MetricIndicatorWithStrikethrough: it
+	Button: $n,
+	Buttons: er,
+	IconButton: He,
+	TagBlock: fn,
+	Tag: dn,
+	Icon: Be,
+	EntityList: pn,
+	ListBlock: hn,
+	ListItem: gn,
+	SnippetCardBlock: ht,
+	SnippetCardItem: st,
+	OverviewCardBlock: gt,
+	OverviewCardItem: ct,
+	ContextCardBlock: _t,
+	ContextCardItem: lt,
+	CompositeCardBlock: vt,
+	CompositeCardItem: ut,
+	VisualCardBlock: yt,
+	VisualCardItem: dt,
+	Text: Ze,
+	BoldText: Qe,
+	IconText: et,
+	ImageText: tt,
+	ImageTextLarge: nt,
+	MetricIndicatorInline: it,
+	MetricIndicatorWithStrikethrough: at
 };
-new Set(Object.entries(ur).filter(([, e]) => e === K).map(([e]) => e));
+new Set(Object.entries(dr).filter(([, e]) => e === K).map(([e]) => e));
 // src/library/generated/BoldText/schema.ts
-var dr = k.object({
+var fr = k.object({
 	variant: k.enum(["text", "number"]).default("text"),
 	value: k.string(),
 	subtext: k.string().optional(),
@@ -5929,37 +5949,37 @@ var dr = k.object({
 		"md",
 		"lg"
 	]).default("sm")
-}), fr = i({
+}), pr = i({
 	name: "BoldText",
-	props: dr,
+	props: fr,
 	description: "Emphasized (bold) text line with optional subtext. variant 'number' uses tabular number styling; subtextVariant 'metric' colors a leading +/- subtext green/red.",
 	component: null
-}), pr = k.object({
+}), mr = k.object({
 	left: k.string(),
 	right: k.string(),
 	rightVariant: k.enum(["text", "number"]).default("text")
-}), mr = k.object({
-	rows: k.array(pr).default([]),
+}), hr = k.object({
+	rows: k.array(mr).default([]),
 	size: k.enum(["small", "default"]).default("default"),
-	header: pr.optional(),
-	footer: pr.optional()
+	header: mr.optional(),
+	footer: mr.optional()
 }).refine(({ size: e, header: t, footer: n }) => e === "default" || !t && !n, {
 	message: "EntityList size=\"small\" does not support header or footer.",
 	path: ["size"]
-}), hr = i({
+}), gr = i({
 	name: "EntityList",
-	props: mr,
+	props: hr,
 	description: "Two-column key/value rows (left label, right value). size 'default' supports optional header and footer rows; rightVariant 'number' uses tabular numbers.",
 	component: null
-}), q = n(), gr = k.object({
+}), q = n(), _r = k.object({
 	name: k.string().describe("lucide-react icon name in kebab-case (e.g. 'circle-check', 'rocket')."),
 	category: k.string().optional().describe("Optional icon category (e.g. 'finance', 'charts', 'security', 'travel', 'people', 'time') used to pick a topical fallback icon when `name` doesn't resolve.")
 }), J = i({
 	name: "Icon",
-	props: gr,
+	props: _r,
 	description: "A lucide icon by kebab-case name (e.g. 'circle-check'). Optional category picks a topical fallback when the name doesn't resolve.",
 	component: null
-}), _r = k.object({
+}), vr = k.object({
 	name: k.string(),
 	icon: J.ref,
 	action: q.optional(),
@@ -5975,12 +5995,12 @@ var dr = k.object({
 		"large"
 	]).optional(),
 	shape: k.enum(["square", "circle"]).optional()
-}), vr = i({
+}), yr = i({
 	name: "IconButton",
-	props: _r,
+	props: vr,
 	description: "Icon-only button. name is the accessible label and the action label; icon is an Icon; action fires on click.",
 	component: null
-}), yr = k.object({
+}), br = k.object({
 	icon: J.ref,
 	iconVariant: k.enum([
 		"neutral",
@@ -6006,12 +6026,12 @@ var dr = k.object({
 	subtitle: k.string().optional(),
 	bold: k.boolean().default(!1),
 	layout: k.enum(["horizontal", "vertical"]).default("horizontal")
-}), br = i({
+}), xr = i({
 	name: "IconText",
-	props: yr,
+	props: br,
 	description: "An icon badge with a title and optional subtitle, laid out horizontally or vertically. iconVariant sets the badge color.",
 	component: null
-}), xr = k.object({
+}), Sr = k.object({
 	src: k.string(),
 	alt: k.string().optional(),
 	title: k.string(),
@@ -6019,31 +6039,31 @@ var dr = k.object({
 	bold: k.boolean().default(!1),
 	layout: k.enum(["horizontal", "vertical"]).default("horizontal"),
 	imageSize: k.number().optional()
-}), Sr = i({
+}), Cr = i({
 	name: "ImageText",
-	props: xr,
+	props: Sr,
 	description: "A small square image (thumbnail/avatar) with a title and optional subtitle. src must be a real image URL.",
 	component: null
-}), Cr = k.object({
+}), wr = k.object({
 	src: k.string(),
 	alt: k.string().optional(),
 	title: k.string(),
 	subtitle: k.string().optional(),
 	bold: k.boolean().default(!1)
-}), wr = i({
+}), Tr = i({
 	name: "ImageTextLarge",
-	props: Cr,
+	props: wr,
 	description: "A full-width banner image above a bold title and optional subtitle. src must be a real image URL.",
 	component: null
-}), Tr = k.object({
+}), Er = k.object({
 	heading: k.string(),
 	description: k.string().optional()
-}), Er = i({
+}), Dr = i({
 	name: "InlineHeader",
-	props: Tr,
+	props: Er,
 	description: "Compact section heading with an optional one-line description, for use inside cards.",
 	component: null
-}), Dr = i({
+}), Or = i({
 	name: "ListItem",
 	props: k.object({
 		title: k.string(),
@@ -6057,38 +6077,38 @@ var dr = k.object({
 	}),
 	description: "Item in a ListBlock — displays a title with an optional subtitle and image. When action is provided, the item becomes clickable.",
 	component: null
-}), Or = i({
+}), kr = i({
 	name: "ListBlock",
 	props: k.object({
-		items: k.array(Dr.ref),
+		items: k.array(Or.ref),
 		variant: k.enum(["number", "image"]).optional(),
 		size: k.enum(["default", "small"]).optional()
 	}),
 	description: "A list of items with number or image indicators. Each item can optionally have an action. size small renders a compact list.",
 	component: null
-}), kr = k.object({
+}), Ar = k.object({
 	direction: k.enum(["up", "down"]),
 	value: k.number()
-}), Ar = k.object({
-	value: k.string(),
-	subtext: k.string().optional(),
-	previousValue: k.string().optional(),
-	trend: kr.optional()
 }), jr = k.object({
 	value: k.string(),
 	subtext: k.string().optional(),
-	trend: kr.optional()
-}), Mr = i({
+	previousValue: k.string().optional(),
+	trend: Ar.optional()
+}), Mr = k.object({
+	value: k.string(),
+	subtext: k.string().optional(),
+	trend: Ar.optional()
+}), Nr = i({
 	name: "MetricIndicatorWithStrikethrough",
-	props: Ar,
+	props: jr,
 	description: "Headline metric value with an optional struck-through previousValue, a +/- percentage trend, and subtext below.",
 	component: null
-}), Nr = i({
+}), Pr = i({
 	name: "MetricIndicatorInline",
-	props: jr,
+	props: Mr,
 	description: "Headline metric value with an optional +/- percentage trend and subtext, all on one line.",
 	component: null
-}), Pr = k.object({
+}), Fr = k.object({
 	variant: k.enum(["text", "number"]).default("text"),
 	value: k.string(),
 	subtext: k.string().optional(),
@@ -6103,12 +6123,12 @@ var dr = k.object({
 		"md",
 		"lg"
 	]).default("sm")
-}), Fr = i({
+}), Ir = i({
 	name: "Text",
-	props: Pr,
+	props: Fr,
 	description: "Plain text line with optional subtext. variant 'number' uses tabular number styling; subtextVariant 'metric' colors a leading +/- subtext green/red.",
 	component: null
-}), Ir = k.object({
+}), Lr = k.object({
 	name: k.string().default(""),
 	columns: k.array(k.object({
 		type: k.enum([
@@ -6130,9 +6150,9 @@ var dr = k.object({
 		id: k.string(),
 		values: k.array(k.union([k.string(), k.number()]))
 	})).default([])
-}), Lr = i({
+}), Rr = i({
 	name: "EditableTable",
-	props: Ir,
+	props: Lr,
 	description: "Spreadsheet-like table whose cells the user can edit inline (text, number, url, date, select columns); edits are saved back as a form field",
 	component: null
 }), Y = k.object({
@@ -6145,58 +6165,58 @@ var dr = k.object({
 	minLength: k.number().optional(),
 	maxLength: k.number().optional(),
 	pattern: k.string().optional()
-}).optional(), Rr = k.object({
+}).optional(), zr = k.object({
 	value: k.string(),
 	label: k.string(),
 	icon: k.optional(J.ref),
 	disabled: k.boolean().optional()
-}), zr = i({
+}), Br = i({
 	name: "ChipItem",
-	props: Rr,
+	props: zr,
 	description: "A single selectable chip inside a Chips group, with a value, label and optional icon.",
 	component: null
-}), Br = k.object({
+}), Vr = k.object({
 	name: k.string(),
 	type: k.enum(["single", "multiple"]).default("multiple"),
-	items: k.array(zr.ref).default([]),
+	items: k.array(Br.ref).default([]),
 	rules: Y,
 	defaultValue: k.union([k.string(), k.array(k.string())]).optional()
-}), Vr = i({
+}), Hr = i({
 	name: "Chips",
-	props: Br,
+	props: Vr,
 	description: "A form field of compact selectable chips for choosing one or many short options; the selection is stored under `name`.",
 	component: null
-}), Hr = k.object({
+}), Ur = k.object({
 	alt: k.string(),
 	src: k.string().optional()
 }), X = i({
 	name: "Image",
-	props: Hr,
+	props: Ur,
 	description: "Image with alt text and optional URL",
 	component: null
-}), Ur = k.object({
+}), Wr = k.object({
 	value: k.string(),
 	title: k.string(),
 	subtitle: k.string().optional(),
 	topContent: k.union([J.ref, X.ref]).optional(),
 	disabled: k.boolean().optional()
-}), Wr = i({
+}), Gr = i({
 	name: "OptionCard",
-	props: Ur,
+	props: Wr,
 	description: "A single selectable card inside an OptionCards group, with a value, title, optional subtitle and an optional Icon or Image on top.",
 	component: null
-}), Gr = k.object({
+}), Kr = k.object({
 	name: k.string(),
 	type: k.enum(["single", "multiple"]).default("single"),
-	items: k.array(Wr.ref).default([]),
+	items: k.array(Gr.ref).default([]),
 	rules: Y,
 	defaultValue: k.union([k.string(), k.array(k.string())]).optional()
-}), Kr = i({
+}), qr = i({
 	name: "OptionCards",
-	props: Gr,
+	props: Kr,
 	description: "A form field of selectable cards (title, optional subtitle, optional icon or image) laid out in a responsive grid for choosing one or many options; the selection is stored under `name`.",
 	component: null
-}), qr = k.object({
+}), Jr = k.object({
 	label: k.string(),
 	action: q.optional(),
 	variant: k.enum([
@@ -6211,99 +6231,99 @@ var dr = k.object({
 		"medium",
 		"large"
 	]).optional()
-}), Jr = i({
+}), Yr = i({
 	name: "Button",
-	props: qr,
+	props: Jr,
 	description: "Clickable button",
 	component: null
-}), Yr = k.object({
+}), Xr = k.object({
 	x: k.number(),
 	y: k.number(),
 	z: k.number().optional()
-}), Xr = i({
+}), Zr = i({
 	name: "Point",
-	props: Yr,
+	props: Xr,
 	description: "Data point with numeric coordinates",
 	component: null
-}), Zr = k.object({
+}), Qr = k.object({
 	name: k.string(),
-	points: k.array(Yr)
-}), Qr = i({
+	points: k.array(Xr)
+}), $r = i({
 	name: "ScatterSeries",
-	props: Zr,
+	props: Qr,
 	description: "Named dataset",
 	component: null
 }), Z = k.object({
 	category: k.string(),
 	values: k.array(k.number().nullable())
-}), $r = i({
+}), ei = i({
 	name: "Series",
 	props: Z,
 	description: "One data series; use null for a missing value",
 	component: null
-}), ei = k.object({
+}), ti = k.object({
 	category: k.string(),
 	value: k.number()
-}), ti = i({
+}), ni = i({
 	name: "Slice",
-	props: ei,
+	props: ti,
 	description: "One slice with label and numeric value",
 	component: null
-}), ni = k.object({
+}), ri = k.object({
 	labels: k.array(k.string()),
 	series: k.array(Z),
 	variant: k.enum(["grouped", "stacked"]).optional(),
 	xLabel: k.string().optional(),
 	yLabel: k.string().optional()
-}), ri = i({
+}), ii = i({
 	name: "HorizontalBarChart",
-	props: ni,
+	props: ri,
 	description: "Horizontal bars; prefer when category labels are long or for ranked lists",
 	component: null
-}), ii = k.object({
+}), ai = k.object({
 	labels: k.array(k.string()),
 	series: k.array(Z)
-}), ai = i({
+}), oi = i({
 	name: "RadarChart",
-	props: ii,
+	props: ai,
 	description: "Spider/web chart; use for comparing multiple variables across one or more entities",
 	component: null
-}), oi = k.object({
+}), si = k.object({
 	labels: k.array(k.string()),
 	values: k.array(k.number()),
 	variant: k.enum(["pie", "donut"]).optional(),
 	appearance: k.enum(["circular", "semiCircular"]).optional()
-}), si = i({
+}), ci = i({
 	name: "PieChart",
-	props: oi,
+	props: si,
 	description: "Circular slices; use plucked arrays: PieChart(data.categories, data.values)",
 	component: null
-}), ci = k.object({
+}), li = k.object({
 	labels: k.array(k.string()),
 	values: k.array(k.number())
-}), li = i({
+}), ui = i({
 	name: "RadialChart",
-	props: ci,
+	props: li,
 	description: "Radial bars; use plucked arrays: RadialChart(data.categories, data.values)",
 	component: null
-}), ui = k.object({
+}), di = k.object({
 	labels: k.array(k.string()),
 	values: k.array(k.number())
-}), di = i({
+}), fi = i({
 	name: "SingleStackedBarChart",
-	props: ui,
+	props: di,
 	description: "Single horizontal stacked bar; use plucked arrays: SingleStackedBarChart(data.categories, data.values)",
 	component: null
-}), fi = k.object({
-	datasets: k.array(Zr),
+}), pi = k.object({
+	datasets: k.array(Qr),
 	xLabel: k.string().optional(),
 	yLabel: k.string().optional()
-}), pi = i({
+}), mi = i({
 	name: "ScatterChart",
-	props: fi,
+	props: pi,
 	description: "X/Y scatter plot; use for correlations, distributions, and clustering",
 	component: null
-}), mi = k.object({
+}), hi = k.object({
 	labels: k.array(k.string()),
 	series: k.array(Z),
 	variant: k.enum([
@@ -6314,24 +6334,24 @@ var dr = k.object({
 	xLabel: k.string().optional(),
 	yLabel: k.string().optional(),
 	height: k.number().optional()
-}), hi = i({
+}), gi = i({
 	name: "AreaChart",
-	props: mi,
+	props: hi,
 	description: "Filled area under lines; use for cumulative totals or volume trends over time",
 	component: null
-}), gi = k.object({
+}), _i = k.object({
 	labels: k.array(k.string()),
 	series: k.array(Z),
 	variant: k.enum(["grouped", "stacked"]).optional(),
 	xLabel: k.string().optional(),
 	yLabel: k.string().optional(),
 	height: k.number().optional()
-}), _i = i({
+}), vi = i({
 	name: "BarChart",
-	props: gi,
+	props: _i,
 	description: "Vertical bars; use for comparing values across categories with one or more series",
 	component: null
-}), vi = k.object({
+}), yi = k.object({
 	labels: k.array(k.string()),
 	series: k.array(Z),
 	variant: k.enum([
@@ -6342,66 +6362,66 @@ var dr = k.object({
 	xLabel: k.string().optional(),
 	yLabel: k.string().optional(),
 	height: k.number().optional()
-}), yi = i({
+}), bi = i({
 	name: "LineChart",
-	props: vi,
+	props: yi,
 	description: "Lines over categories; use for trends and continuous data over time",
 	component: null
-}), bi = k.object({
+}), xi = k.object({
 	tags: k.array(k.string()),
 	size: k.enum([
 		"sm",
 		"md",
 		"lg"
 	]).optional()
-}), xi = i({
+}), Si = i({
 	name: "TagBlock",
-	props: bi,
+	props: xi,
 	description: "tags is an array of strings; optional size sm | md | lg",
 	component: null
-}), Si = k.union([
-	Fr.ref,
-	fr.ref,
-	Nr.ref,
-	br.ref,
+}), Ci = k.union([
+	Ir.ref,
+	pr.ref,
+	Pr.ref,
+	xr.ref,
 	X.ref,
-	hi.ref,
-	_i.ref,
-	yi.ref,
-	Or.ref,
-	xi.ref,
-	hr.ref
-]), Ci = k.object({
-	price: k.union([fr.ref, Mr.ref]).optional(),
-	button: k.optional(Jr.ref)
-}), wi = k.object({
+	gi.ref,
+	vi.ref,
+	bi.ref,
+	kr.ref,
+	Si.ref,
+	gr.ref
+]), wi = k.object({
+	price: k.union([pr.ref, Nr.ref]).optional(),
+	button: k.optional(Yr.ref)
+}), Ti = k.object({
 	id: k.string().optional(),
 	header: k.union([
-		br.ref,
-		Sr.ref,
-		wr.ref,
-		Fr.ref,
+		xr.ref,
+		Cr.ref,
+		Tr.ref,
+		Ir.ref,
 		X.ref
 	]).optional(),
-	body: k.array(Si).default([]),
-	footer: Ci.optional()
-}), Ti = i({
+	body: k.array(Ci).default([]),
+	footer: wi.optional()
+}), Ei = i({
 	name: "CompositeCardItem",
-	props: wi,
+	props: Ti,
 	description: "A single card inside a CompositeCardBlock: an optional header (icon/image/text), a stack of body elements (text, metrics, charts, lists, tags), and an optional price/button footer.",
 	component: null
-}), Ei = k.object({
-	items: k.array(Ti.ref).min(2),
+}), Di = k.object({
+	items: k.array(Ei.ref).min(2),
 	layout: k.enum(["grid", "carousel"]).default("grid"),
 	responsive: k.boolean().default(!0),
 	action: q.optional(),
 	gap: k.union([k.number(), k.string()]).optional()
-}), Di = i({
+}), Oi = i({
 	name: "CompositeCardBlock",
-	props: Ei,
+	props: Di,
 	description: "A two-per-row grid or carousel of rich cards, each with an optional header, stacked body content (text, metrics, charts, lists, tags) and a price/button footer; an optional action makes every card clickable.",
 	component: null
-}), Oi = k.object({
+}), ki = k.object({
 	text: k.string(),
 	icon: k.optional(J.ref),
 	size: k.enum([
@@ -6416,98 +6436,98 @@ var dr = k.object({
 		"warning",
 		"danger"
 	]).optional()
-}), ki = i({
+}), Ai = i({
 	name: "Tag",
-	props: Oi,
+	props: ki,
 	description: "Styled tag/badge with optional Icon and variant",
 	component: null
-}), Ai = k.enum(["gray"]), ji = k.object({
+}), ji = k.enum(["gray"]), Mi = k.object({
 	id: k.string().optional(),
-	title: k.union([k.string(), ki.ref]),
+	title: k.union([k.string(), Ai.ref]),
 	body: k.string().optional(),
-	bgColor: Ai.optional(),
+	bgColor: ji.optional(),
 	bgImageSrc: k.string().optional(),
 	bgImageAlt: k.string().optional()
-}), Mi = i({
+}), Ni = i({
 	name: "ContextCardItem",
-	props: ji,
+	props: Mi,
 	description: "A single card inside a ContextCardBlock: a title (plain string or Tag), an optional markdown body, and an optional gray tint or background image.",
 	component: null
-}), Ni = k.object({
-	items: k.array(Mi.ref).min(2),
+}), Pi = k.object({
+	items: k.array(Ni.ref).min(2),
 	layout: k.enum(["grid", "carousel"]).default("grid"),
 	responsive: k.boolean().default(!0),
 	action: q.optional(),
 	gap: k.union([k.number(), k.string()]).optional()
-}), Pi = i({
+}), Fi = i({
 	name: "ContextCardBlock",
-	props: Ni,
+	props: Pi,
 	description: "A grid or carousel of compact tinted context cards (title or tag plus a short bold body); an optional action makes every card clickable.",
 	component: null
-}), Fi = k.object({
+}), Ii = k.object({
 	id: k.string().optional(),
 	top: k.union([
-		br.ref,
-		Sr.ref,
-		Fr.ref
+		xr.ref,
+		Cr.ref,
+		Ir.ref
 	]),
-	bottom: k.optional(Nr.ref)
-}), Ii = i({
+	bottom: k.optional(Pr.ref)
+}), Li = i({
 	name: "OverviewCardItem",
-	props: Fi,
+	props: Ii,
 	description: "One overview card: a heading slot at the top (IconText, ImageText or Text) and an optional MetricIndicatorInline at the bottom.",
 	component: null
-}), Li = k.object({
-	items: k.array(Ii.ref).min(2),
+}), Ri = k.object({
+	items: k.array(Li.ref).min(2),
 	layout: k.enum(["grid", "carousel"]).default("grid"),
 	responsive: k.boolean().default(!0),
 	action: q.optional(),
 	gap: k.union([k.number(), k.string()]).optional()
-}), Ri = i({
+}), zi = i({
 	name: "OverviewCardBlock",
-	props: Li,
+	props: Ri,
 	description: "A grid or horizontal carousel of compact overview cards, each with a heading (icon/image/text) on top and an inline metric below; optionally clickable with a shared action.",
 	component: null
-}), zi = k.object({
+}), Bi = k.object({
 	id: k.string().optional(),
-	lhs: k.union([br.ref, Sr.ref]),
-	rhs: k.union([Fr.ref, fr.ref]).optional()
-}), Bi = i({
+	lhs: k.union([xr.ref, Cr.ref]),
+	rhs: k.union([Ir.ref, pr.ref]).optional()
+}), Vi = i({
 	name: "SnippetCardItem",
-	props: zi,
+	props: Bi,
 	description: "One row-style snippet card: a label on the left (IconText or ImageText) and an optional value on the right (Text or BoldText).",
 	component: null
-}), Vi = k.object({
-	items: k.array(Bi.ref).min(2),
+}), Hi = k.object({
+	items: k.array(Vi.ref).min(2),
 	layout: k.enum(["grid"]).default("grid"),
 	responsive: k.boolean().default(!0),
 	action: q.optional(),
 	gap: k.union([k.number(), k.string()]).optional()
-}), Hi = i({
+}), Ui = i({
 	name: "SnippetCardBlock",
-	props: Vi,
+	props: Hi,
 	description: "A responsive grid of compact label/value cards (2 per row) for showing several short facts side by side; optionally clickable with a shared action.",
 	component: null
-}), Ui = k.object({
-	body: fr.ref,
+}), Wi = k.object({
+	body: pr.ref,
 	id: k.string().optional(),
 	bgImageSrc: k.string().optional(),
-	tag: k.optional(ki.ref),
+	tag: k.optional(Ai.ref),
 	bgImageAlt: k.string().optional()
-}), Wi = i({
+}), Gi = i({
 	name: "VisualCardItem",
-	props: Ui,
+	props: Wi,
 	description: "A single photo-first card inside a VisualCardBlock: a BoldText body panel, an optional Tag, and a background image (bgImageSrc must be a real URL; bgImageAlt is its alt text).",
 	component: null
-}), Gi = k.object({
-	items: k.array(Wi.ref).min(2),
+}), Ki = k.object({
+	items: k.array(Gi.ref).min(2),
 	layout: k.enum(["grid", "carousel"]).default("grid"),
 	responsive: k.boolean().default(!0),
 	action: q.optional(),
 	gap: k.union([k.number(), k.string()]).optional()
-}), Ki = i({
+}), qi = i({
 	name: "VisualCardBlock",
-	props: Gi,
+	props: Ki,
 	description: "A grid or carousel of photo-first cards: a full-bleed background image with a tag on top and a bold text panel at the bottom; an optional action makes every card clickable.",
 	component: null
 });
@@ -6516,7 +6536,7 @@ function Q(e) {
 	return o(e), e;
 }
 // src/library/generated/Callout/schema.ts
-var qi = k.object({
+var Ji = k.object({
 	variant: k.enum([
 		"info",
 		"warning",
@@ -6527,65 +6547,65 @@ var qi = k.object({
 	title: k.string(),
 	description: k.string(),
 	visible: Q(k.boolean().optional())
-}), Ji = i({
+}), Yi = i({
 	name: "Callout",
-	props: qi,
+	props: Ji,
 	description: "Callout banner. Optional visible is a reactive $boolean — auto-dismisses after 3s by setting $visible to false.",
 	component: null
-}), Yi = k.object({
+}), Xi = k.object({
 	title: k.string().optional(),
 	subtitle: k.string().optional()
-}), Xi = i({
+}), Zi = i({
 	name: "CardHeader",
-	props: Yi,
+	props: Xi,
 	description: "Header with optional title and subtitle",
 	component: null
-}), Zi = k.object({
+}), Qi = k.object({
 	language: k.string(),
 	codeString: k.string()
-}), Qi = i({
+}), $i = i({
 	name: "CodeBlock",
-	props: Zi,
+	props: Qi,
 	description: "Syntax-highlighted code block",
 	component: null
-}), $i = k.object({
+}), ea = k.object({
 	src: k.string(),
 	alt: k.string().optional()
-}), ea = i({
+}), ta = i({
 	name: "ImageBlock",
-	props: $i,
+	props: ea,
 	description: "Image block with loading state",
 	component: null
-}), ta = k.object({
+}), na = k.object({
 	src: k.string(),
 	alt: k.string().optional(),
 	details: k.string().optional()
-}), na = k.object({ images: k.array(ta) }), ra = i({
+}), ra = k.object({ images: k.array(na) }), ia = i({
 	name: "ImageGallery",
-	props: na,
+	props: ra,
 	description: "Gallery grid of images with modal preview",
 	component: null
-}), ia = k.object({
+}), aa = k.object({
 	textMarkdown: k.string(),
 	variant: k.enum([
 		"clear",
 		"card",
 		"sunk"
 	]).optional()
-}), aa = i({
+}), oa = i({
 	name: "MarkDownRenderer",
-	props: ia,
+	props: aa,
 	description: "Renders markdown text with optional container variant",
 	component: null
-}), oa = k.object({
+}), sa = k.object({
 	orientation: k.enum(["horizontal", "vertical"]).optional(),
 	decorative: k.boolean().optional()
-}), sa = i({
+}), ca = i({
 	name: "Separator",
-	props: oa,
+	props: sa,
 	description: "Visual divider between content sections",
 	component: null
-}), ca = k.object({
+}), la = k.object({
 	variant: k.enum([
 		"neutral",
 		"info",
@@ -6595,12 +6615,12 @@ var qi = k.object({
 	]).optional(),
 	title: k.string().optional(),
 	description: k.string().optional()
-}), la = i({
+}), ua = i({
 	name: "TextCallout",
-	props: ca,
+	props: la,
 	description: "Text callout with variant, title, and description",
 	component: null
-}), ua = k.object({
+}), da = k.object({
 	text: k.string(),
 	size: k.enum([
 		"small",
@@ -6609,12 +6629,12 @@ var qi = k.object({
 		"small-heavy",
 		"large-heavy"
 	]).optional()
-}), da = i({
+}), fa = i({
 	name: "TextContent",
-	props: ua,
+	props: da,
 	description: "Text block. Supports markdown. Optional size: \"small\" | \"default\" | \"large\" | \"small-heavy\" | \"large-heavy\".",
 	component: null
-}), fa = k.object({
+}), pa = k.object({
 	label: k.string(),
 	data: k.any(),
 	type: k.enum([
@@ -6622,31 +6642,31 @@ var qi = k.object({
 		"number",
 		"action"
 	]).optional()
-}), pa = i({
+}), ma = i({
 	name: "Col",
-	props: fa,
+	props: pa,
 	description: "Column definition — holds label + data array",
 	component: null
-}), ma = i({
+}), ha = i({
 	name: "Table",
-	props: k.object({ columns: k.array(pa.ref) }),
+	props: k.object({ columns: k.array(ma.ref) }),
 	description: "Data table — column-oriented. Each Col holds its own data array.",
 	component: null
-}), ha = k.object({
-	buttons: k.array(Jr.ref),
+}), ga = k.object({
+	buttons: k.array(Yr.ref),
 	direction: k.enum(["row", "column"]).optional()
-}), ga = i({
+}), _a = i({
 	name: "Buttons",
-	props: ha,
+	props: ga,
 	description: "Group of Button components. direction: \"row\" (default) | \"column\".",
 	component: null
-}), _a = k.object({
+}), va = k.object({
 	label: k.string(),
 	description: k.string(),
 	name: k.string(),
 	defaultChecked: k.boolean().optional()
 });
-function va(e) {
+function ya(e) {
 	return k.object({
 		name: k.string(),
 		items: k.array(e.ref),
@@ -6655,27 +6675,27 @@ function va(e) {
 	});
 }
 // src/library/generated/CheckBoxGroup/index.ts
-var ya = i({
+var ba = i({
 	name: "CheckBoxItem",
-	props: _a,
+	props: va,
 	description: "",
 	component: null
-}), ba = i({
+}), xa = i({
 	name: "CheckBoxGroup",
-	props: va(ya),
+	props: ya(ba),
 	description: "",
 	component: null
-}), xa = k.object({
+}), Sa = k.object({
 	name: k.string(),
 	mode: k.enum(["single", "range"]).optional(),
 	rules: Y,
 	value: Q(k.unknown().optional())
-}), Sa = i({
+}), Ca = i({
 	name: "DatePicker",
-	props: xa,
+	props: Sa,
 	description: "",
 	component: null
-}), Ca = k.object({
+}), wa = k.object({
 	name: k.string(),
 	placeholder: k.string().optional(),
 	type: k.enum([
@@ -6687,36 +6707,36 @@ var ya = i({
 	]).optional(),
 	rules: Y,
 	value: Q(k.string().optional())
-}), wa = i({
+}), Ta = i({
 	name: "Input",
-	props: Ca,
+	props: wa,
 	description: "",
 	component: null
-}), Ta = k.object({
+}), Ea = k.object({
 	label: k.string(),
 	description: k.string(),
 	value: k.string()
-}), Ea = i({
+}), Da = i({
 	name: "RadioItem",
-	props: Ta,
+	props: Ea,
 	description: "",
 	component: null
-}), Da = i({
+}), Oa = i({
 	name: "RadioGroup",
 	props: k.object({
 		name: k.string(),
-		items: k.array(Ea.ref),
+		items: k.array(Da.ref),
 		defaultValue: k.string().optional(),
 		rules: Y,
 		value: Q(k.string().optional())
 	}),
 	description: "",
 	component: null
-}), Oa = k.object({
+}), ka = k.object({
 	value: k.string(),
 	label: k.string()
 });
-function ka(e) {
+function Aa(e) {
 	return k.object({
 		name: k.string(),
 		items: k.array(e.ref),
@@ -6731,17 +6751,17 @@ function ka(e) {
 	});
 }
 // src/library/generated/Select/index.ts
-var Aa = i({
+var ja = i({
 	name: "SelectItem",
-	props: Oa,
+	props: ka,
 	description: "Option for Select",
 	component: null
-}), ja = i({
+}), Ma = i({
 	name: "Select",
-	props: ka(Aa),
+	props: Aa(ja),
 	description: "",
 	component: null
-}), Ma = k.object({
+}), Na = k.object({
 	name: k.string(),
 	variant: k.enum(["continuous", "discrete"]),
 	min: k.number(),
@@ -6751,160 +6771,160 @@ var Aa = i({
 	label: k.string().optional(),
 	rules: Y,
 	value: Q(k.array(k.number()).optional())
-}), Na = i({
+}), Pa = i({
 	name: "Slider",
-	props: Ma,
+	props: Na,
 	description: "Numeric slider input; supports continuous and discrete (stepped) variants",
 	component: null
-}), Pa = k.object({
+}), Fa = k.object({
 	name: k.string(),
 	placeholder: k.string().optional(),
 	rows: k.number().optional(),
 	rules: Y,
 	value: Q(k.string().optional())
-}), Fa = i({
+}), Ia = i({
 	name: "TextArea",
-	props: Pa,
+	props: Fa,
 	description: "",
 	component: null
-}), Ia = k.object({
+}), La = k.object({
 	label: k.string(),
 	input: k.union([
-		wa.ref,
-		Fa.ref,
-		ja.ref,
-		Sa.ref,
-		Na.ref,
-		ba.ref,
-		Da.ref,
-		Vr.ref,
-		Kr.ref
+		Ta.ref,
+		Ia.ref,
+		Ma.ref,
+		Ca.ref,
+		Pa.ref,
+		xa.ref,
+		Oa.ref,
+		Hr.ref,
+		qr.ref
 	]),
 	hint: k.string().optional()
-}), La = i({
+}), Ra = i({
 	name: "FormControl",
-	props: Ia,
+	props: La,
 	description: "Field with label, input component, and optional hint text",
 	component: null
-}), Ra = k.object({
+}), za = k.object({
 	name: k.string(),
-	buttons: ga.ref,
-	fields: k.array(La.ref).default([])
-}), za = i({
+	buttons: _a.ref,
+	fields: k.array(Ra.ref).default([])
+}), Ba = i({
 	name: "Form",
-	props: Ra,
+	props: za,
 	description: "Form container with fields and explicit action buttons",
 	component: null
-}), Ba = k.object({
+}), Va = k.object({
 	title: k.string(),
 	details: k.string()
-}), Va = i({
+}), Ha = i({
 	name: "StepsItem",
-	props: Ba,
+	props: Va,
 	description: "title and details text for one step",
 	component: null
-}), Ha = i({
+}), Ua = i({
 	name: "Steps",
-	props: k.object({ items: k.array(Va.ref) }),
+	props: k.object({ items: k.array(Ha.ref) }),
 	description: "Step-by-step guide",
 	component: null
-}), Ua = i({
+}), Wa = i({
 	name: "FollowUpItem",
 	props: k.object({ text: k.string() }),
 	description: "Clickable follow-up suggestion — when clicked, sends text as user message",
 	component: null
-}), Wa = i({
+}), Ga = i({
 	name: "FollowUpBlock",
-	props: k.object({ items: k.array(Ua.ref) }),
+	props: k.object({ items: k.array(Wa.ref) }),
 	description: "List of clickable follow-up suggestions placed at the end of a response",
 	component: null
-}), Ga = k.union([
-	da.ref,
-	aa.ref,
-	Xi.ref,
-	Ji.ref,
-	la.ref,
-	Qi.ref,
+}), Ka = k.union([
+	fa.ref,
+	oa.ref,
+	Zi.ref,
+	Yi.ref,
+	ua.ref,
+	$i.ref,
 	X.ref,
-	ea.ref,
-	ra.ref,
-	sa.ref,
-	ri.ref,
-	ai.ref,
-	si.ref,
-	li.ref,
-	di.ref,
-	pi.ref,
-	hi.ref,
-	_i.ref,
-	yi.ref,
-	ma.ref,
-	xi.ref,
-	za.ref,
-	ga.ref,
-	Ha.ref,
-	Or.ref,
-	Wa.ref
-]), Ka = i({
+	ta.ref,
+	ia.ref,
+	ca.ref,
+	ii.ref,
+	oi.ref,
+	ci.ref,
+	ui.ref,
+	fi.ref,
+	mi.ref,
+	gi.ref,
+	vi.ref,
+	bi.ref,
+	ha.ref,
+	Si.ref,
+	Ba.ref,
+	_a.ref,
+	Ua.ref,
+	kr.ref,
+	Ga.ref
+]), qa = i({
 	name: "SectionItem",
 	props: k.object({
 		value: k.string(),
 		trigger: k.string(),
-		content: k.array(Ga)
+		content: k.array(Ka)
 	}),
 	description: "Section with a label and collapsible content — used inside SectionBlock",
 	component: null
-}), qa = i({
+}), Ja = i({
 	name: "SectionBlock",
 	props: k.object({
-		sections: k.array(Ka.ref),
+		sections: k.array(qa.ref),
 		isFoldable: k.boolean().optional()
 	}),
 	description: "Collapsible accordion sections. Auto-opens sections as they stream in. Use SectionItem for each section.",
 	component: null
 }), $ = k.union([
-	da.ref,
-	aa.ref,
-	Xi.ref,
-	Ji.ref,
-	la.ref,
-	Qi.ref,
+	fa.ref,
+	oa.ref,
+	Zi.ref,
+	Yi.ref,
+	ua.ref,
+	$i.ref,
 	X.ref,
-	ea.ref,
-	ra.ref,
-	sa.ref,
-	ri.ref,
-	ai.ref,
-	si.ref,
-	li.ref,
-	di.ref,
-	pi.ref,
-	hi.ref,
-	_i.ref,
-	yi.ref,
-	ma.ref,
-	xi.ref,
-	za.ref,
-	ga.ref,
-	vr.ref,
-	Ha.ref,
-	Er.ref,
-	hr.ref,
-	Lr.ref,
-	Hi.ref,
-	Ri.ref,
-	Pi.ref,
-	Di.ref,
-	Ki.ref
+	ta.ref,
+	ia.ref,
+	ca.ref,
+	ii.ref,
+	oi.ref,
+	ci.ref,
+	ui.ref,
+	fi.ref,
+	mi.ref,
+	gi.ref,
+	vi.ref,
+	bi.ref,
+	ha.ref,
+	Si.ref,
+	Ba.ref,
+	_a.ref,
+	yr.ref,
+	Ua.ref,
+	Dr.ref,
+	gr.ref,
+	Rr.ref,
+	Ui.ref,
+	zi.ref,
+	Fi.ref,
+	Oi.ref,
+	qi.ref
 ]);
 k.union([
 	...$.options,
-	Or.ref,
-	Wa.ref,
-	qa.ref
+	kr.ref,
+	Ga.ref,
+	Ja.ref
 ]);
 // src/library/generated/Carousel/index.ts
-var Ja = i({
+var Ya = i({
 	name: "Carousel",
 	props: k.object({
 		children: k.array(k.array($)),
@@ -6912,7 +6932,7 @@ var Ja = i({
 	}),
 	description: "Horizontal scrollable carousel",
 	component: null
-}), Ya = k.object({
+}), Xa = k.object({
 	direction: k.enum(["row", "column"]).optional(),
 	gap: k.enum([
 		"none",
@@ -6939,54 +6959,54 @@ var Ja = i({
 		"evenly"
 	]).optional(),
 	wrap: k.boolean().optional()
-}), Xa = k.object({ children: k.array(k.any()) }).merge(Ya), Za = i({
+}), Za = k.object({ children: k.array(k.any()) }).merge(Xa), Qa = i({
 	name: "Stack",
-	props: Xa,
+	props: Za,
 	description: "Flex container. direction: \"row\"|\"column\" (default \"column\"). gap: \"none\"|\"xs\"|\"s\"|\"m\"|\"l\"|\"xl\"|\"2xl\" (default \"m\"). align: \"start\"|\"center\"|\"end\"|\"stretch\"|\"baseline\". justify: \"start\"|\"center\"|\"end\"|\"between\"|\"around\"|\"evenly\".",
 	component: null
-}), Qa = k.object({
+}), $a = k.object({
 	value: k.string(),
 	trigger: k.string(),
 	content: k.array($)
-}), $a = i({
+}), eo = i({
 	name: "TabItem",
-	props: Qa,
+	props: $a,
 	description: "value is unique id, trigger is tab label, content is array of components",
 	component: null
-}), eo = i({
+}), to = i({
 	name: "Tabs",
-	props: k.object({ items: k.array($a.ref) }),
+	props: k.object({ items: k.array(eo.ref) }),
 	description: "Tabbed container",
 	component: null
-}), to = k.union([
+}), no = k.union([
 	...$.options,
-	eo.ref,
-	Ja.ref,
-	Za.ref
-]), no = k.object({
-	children: k.array(to),
+	to.ref,
+	Ya.ref,
+	Qa.ref
+]), ro = k.object({
+	children: k.array(no),
 	variant: k.enum([
 		"card",
 		"sunk",
 		"clear"
 	]).optional()
-}).merge(Ya), ro = i({
+}).merge(Xa), io = i({
 	name: "Card",
-	props: no,
+	props: ro,
 	description: "Styled container. variant: \"card\" (default, elevated) | \"sunk\" (recessed) | \"clear\" (transparent). Always full width. Accepts all Stack flex params (default: direction \"column\"). Cards flex to share space in row/wrap layouts.",
 	component: null
-}), io = k.object({ text: k.string() }), ao = i({
+}), ao = k.object({ text: k.string() }), oo = i({
 	name: "Label",
-	props: io,
+	props: ao,
 	description: "Text label",
 	component: null
-}), oo = k.object({
+}), so = k.object({
 	label: k.string().optional(),
 	description: k.string().optional(),
 	name: k.string(),
 	defaultChecked: k.boolean().optional()
 });
-function so(e) {
+function co(e) {
 	return k.object({
 		name: k.string(),
 		items: k.array(e.ref),
@@ -6999,31 +7019,31 @@ function so(e) {
 	});
 }
 // src/library/generated/SwitchGroup/index.ts
-var co = i({
+var lo = i({
 	name: "SwitchItem",
-	props: oo,
+	props: so,
 	description: "Individual switch toggle",
 	component: null
-}), lo = i({
+}), uo = i({
 	name: "SwitchGroup",
-	props: so(co),
+	props: co(lo),
 	description: "Group of switch toggles",
 	component: null
-}), uo = k.object({
+}), fo = k.object({
 	value: k.string(),
 	trigger: k.string(),
 	content: k.array($)
-}), fo = i({
+}), po = i({
 	name: "AccordionItem",
-	props: uo,
+	props: fo,
 	description: "value is unique id, trigger is section title",
 	component: null
-}), po = i({
+}), mo = i({
 	name: "Accordion",
-	props: k.object({ items: k.array(fo.ref) }),
+	props: k.object({ items: k.array(po.ref) }),
 	description: "Collapsible sections",
 	component: null
-}), mo = k.object({
+}), ho = k.object({
 	title: k.string(),
 	open: Q(k.boolean().optional()),
 	children: k.array($),
@@ -7032,19 +7052,19 @@ var co = i({
 		"md",
 		"lg"
 	]).optional()
-}), ho = i({
+}), go = i({
 	name: "Modal",
-	props: mo,
+	props: ho,
 	description: "Modal dialog. open is a reactive $boolean binding — set to true to open, X/Escape/backdrop auto-closes. Put Form with buttons inside children.",
 	component: null
-}), go = [
+}), _o = [
 	"Example 1 — Table (column-oriented):\n\nroot = Stack([title, tbl])\ntitle = TextContent(\"Top Languages\", \"large-heavy\")\ntbl = Table([Col(\"Language\", langs), Col(\"Users (M)\", users), Col(\"Year\", years)])\nlangs = [\"Python\", \"JavaScript\", \"Java\", \"TypeScript\", \"Go\"]\nusers = [15.7, 14.2, 12.1, 8.5, 5.2]\nyears = [1991, 1995, 1995, 2012, 2009]",
 	"Example 2 — Bar chart:\n\nroot = Stack([title, chart])\ntitle = TextContent(\"Q4 Revenue\", \"large-heavy\")\nchart = BarChart(labels, [s1, s2], \"grouped\")\nlabels = [\"Oct\", \"Nov\", \"Dec\"]\ns1 = Series(\"Product A\", [120, 150, 180])\ns2 = Series(\"Product B\", [90, 110, 140])",
 	"Example 3 — Form with validation:\n\nroot = Stack([title, form])\ntitle = TextContent(\"Contact Us\", \"large-heavy\")\nform = Form(\"contact\", btns, [nameField, emailField, countryField, msgField])\nnameField = FormControl(\"Name\", Input(\"name\", \"Your name\", \"text\", { required: true, minLength: 2 }))\nemailField = FormControl(\"Email\", Input(\"email\", \"you@example.com\", \"email\", { required: true, email: true }))\ncountryField = FormControl(\"Country\", Select(\"country\", countryOpts, \"Select...\", { required: true }))\nmsgField = FormControl(\"Message\", TextArea(\"message\", \"Tell us more...\", 4, { required: true, minLength: 10 }))\ncountryOpts = [SelectItem(\"us\", \"United States\"), SelectItem(\"uk\", \"United Kingdom\"), SelectItem(\"de\", \"Germany\")]\nbtns = Buttons([Button(\"Submit\", @ToAssistant(\"Submit\"), \"primary\"), Button(\"Cancel\", @ToAssistant(\"Cancel\"), \"secondary\")])",
 	"Example 4 — Tabs with mixed content:\n\nroot = Stack([title, tabs])\ntitle = TextContent(\"React vs Vue\", \"large-heavy\")\ntabs = Tabs([tabReact, tabVue])\ntabReact = TabItem(\"react\", \"React\", reactContent)\ntabVue = TabItem(\"vue\", \"Vue\", vueContent)\nreactContent = [TextContent(\"React is a library by Meta for building UIs.\"), Callout(\"info\", \"Note\", \"React uses JSX syntax.\")]\nvueContent = [TextContent(\"Vue is a progressive framework by Evan You.\"), Callout(\"success\", \"Tip\", \"Vue has a gentle learning curve.\")]",
 	"Example 5 — KPI and product cards:\n\nroot = Stack([kpiHeader, kpiBlock, productsHeader, productCards])\nkpiHeader = InlineHeader(\"This Month\", \"Key account metrics\")\nkpiBlock = SnippetCardBlock([kpi1, kpi2, kpi3])\nkpi1 = SnippetCardItem(\"revenue\", kpi1lhs, kpi1rhs)\nkpi1lhs = IconText(kpi1icon, \"neutral\", \"m\", \"Revenue\", \"Month to date\", false, \"horizontal\")\nkpi1icon = Icon(\"circle-dollar-sign\", \"finance\")\nkpi1rhs = BoldText(\"number\", \"$48,200\", \"+8.1%\", \"metric\")\nkpi2 = SnippetCardItem(\"active-users\", kpi2lhs, kpi2rhs)\nkpi2lhs = IconText(kpi2icon, \"neutral\", \"m\", \"Active Users\", \"This month\", false, \"horizontal\")\nkpi2icon = Icon(\"users\", \"people\")\nkpi2rhs = BoldText(\"number\", \"1,204\", \"+3.4%\", \"metric\")\nkpi3 = SnippetCardItem(\"churn\", kpi3lhs, kpi3rhs)\nkpi3lhs = IconText(kpi3icon, \"neutral\", \"m\", \"Churn\", \"This month\", false, \"horizontal\")\nkpi3icon = Icon(\"user-minus\", \"people\")\nkpi3rhs = BoldText(\"number\", \"1.8%\", \"-0.3%\", \"metric\")\nproductsHeader = InlineHeader(\"Top Products\", \"By units sold\")\nproductCards = CompositeCardBlock([p1, p2])\np1 = CompositeCardItem(\"widget-pro\", p1header, [p1body], p1footer)\np1header = IconText(p1icon, \"neutral\", \"m\", \"Widget Pro\", \"Best seller\", true, \"horizontal\")\np1icon = Icon(\"package\", \"shopping\")\np1body = MetricIndicatorInline(\"2,410 units\", \"Sold this month\", { direction: \"up\", value: 12 })\np1footer = { price: BoldText(\"text\", \"$29.00\"), button: p1btn }\np1btn = Button(\"View Details\", @ToAssistant(\"Show details for Widget Pro\"), \"secondary\")\np2 = CompositeCardItem(\"widget-mini\", p2header, [p2body], p2footer)\np2header = IconText(p2icon, \"neutral\", \"m\", \"Widget Mini\", \"New arrival\", true, \"horizontal\")\np2icon = Icon(\"box\", \"shopping\")\np2body = MetricIndicatorInline(\"980 units\", \"Sold this month\", { direction: \"up\", value: 4 })\np2footer = { price: BoldText(\"text\", \"$14.00\"), button: p2btn }\np2btn = Button(\"View Details\", @ToAssistant(\"Show details for Widget Mini\"), \"secondary\")",
 	"Example 6 — Editable table and a selection form:\n\nroot = Stack([tableHeader, editTable, formHeader, prefsForm])\ntableHeader = InlineHeader(\"Team Roster\", \"Click a cell to edit\")\neditTable = EditableTable(\"roster\", [colName, colRole, colStart], [row1, row2])\ncolName = { type: \"text\", key: \"name\", header: \"Name\" }\ncolRole = { type: \"select\", key: \"role\", header: \"Role\", options: [roleEng, roleDesign] }\nroleEng = { value: \"eng\", label: \"Engineering\" }\nroleDesign = { value: \"design\", label: \"Design\" }\ncolStart = { type: \"date-single\", key: \"start\", header: \"Start Date\" }\nrow1 = { id: \"1\", values: [\"Alex Kim\", \"eng\", \"2024-01-15\"] }\nrow2 = { id: \"2\", values: [\"Jamie Lee\", \"design\", \"2024-03-02\"] }\nformHeader = InlineHeader(\"Preferences\", \"Tell us how you like to work\")\nprefsForm = Form(\"prefs\", formButtons, [fc1, fc2])\nfc1 = FormControl(\"Working Style\", styleCards, \"Pick the one that fits best\")\nstyleCards = OptionCards(\"style\", \"single\", [style1, style2])\nstyle1 = OptionCard(\"focused\", \"Deep Focus\", \"Long uninterrupted blocks\", style1icon)\nstyle1icon = Icon(\"target\", \"tools\")\nstyle2 = OptionCard(\"collab\", \"Collaborative\", \"Frequent pairing and syncs\", style2icon)\nstyle2icon = Icon(\"users\", \"people\")\nfc2 = FormControl(\"Tools\", toolChips, \"Select all that apply\")\ntoolChips = Chips(\"tools\", \"multiple\", [tool1, tool2, tool3])\ntool1 = ChipItem(\"figma\", \"Figma\", tool1icon)\ntool1icon = Icon(\"figma\", \"design\")\ntool2 = ChipItem(\"slack\", \"Slack\", tool2icon)\ntool2icon = Icon(\"message-square\", \"communication\")\ntool3 = ChipItem(\"notion\", \"Notion\", tool3icon)\ntool3icon = Icon(\"notebook\", \"text\")\nformButtons = Buttons([Button(\"Save\", @ToAssistant(\"Save preferences\"), \"primary\")])"
-], _o = [
+], vo = [
 	"When asked about data, generate realistic/plausible data",
 	"For grid-like layouts, use Stack with direction \"row\" and wrap=true. Avoid justify=\"between\" unless you specifically want large gutters.",
 	"For forms, define one FormControl reference per field so controls can stream progressively.",
@@ -7060,10 +7080,10 @@ var co = i({
 	"Image URLs must be real (from a tool result or the user) — never invent or template an image URL.",
 	"Always pass a category to Icon — it enables a topical fallback when the exact icon name is unavailable.",
 	"EditableTable requires the consuming app to persist edits — use it only when the user or app explicitly asks for an editable table; default to Table for read-only data."
-], vo = {
-	examples: go,
-	additionalRules: _o
-}, yo = [
+], yo = {
+	examples: _o,
+	additionalRules: vo
+}, bo = [
 	{
 		name: "Layout",
 		components: [
@@ -7260,107 +7280,107 @@ var co = i({
 			"- Text / BoldText / IconText / ImageText / ImageTextLarge / MetricIndicator* are the inline building blocks used INSIDE card items; do not place them directly in the root Card."
 		]
 	}
-], bo = r({
+], xo = r({
 	root: "Stack",
-	componentGroups: yo,
+	componentGroups: bo,
 	components: [
-		ro,
-		Xi,
-		da,
-		aa,
-		Ji,
-		la,
+		io,
+		Zi,
+		fa,
+		oa,
+		Yi,
+		ua,
 		X,
-		ea,
-		ra,
-		Qi,
-		Er,
-		ma,
-		pa,
-		Lr,
-		_i,
-		yi,
-		hi,
-		ai,
-		ri,
-		$r,
-		si,
-		li,
-		di,
-		ti,
-		pi,
-		Qr,
-		Xr,
-		za,
-		La,
-		ao,
-		wa,
-		Fa,
-		ja,
-		Aa,
-		Sa,
-		Na,
-		ba,
-		ya,
-		Da,
-		Ea,
-		lo,
-		co,
-		zr,
-		Vr,
-		Wr,
-		Kr,
-		Jr,
-		ga,
-		vr,
-		Za,
-		eo,
-		$a,
-		po,
-		fo,
-		Ha,
-		Va,
-		Ja,
-		sa,
-		xi,
-		ki,
-		J,
-		hr,
-		Or,
+		ta,
+		ia,
+		$i,
 		Dr,
-		Fr,
-		fr,
-		br,
-		Sr,
-		wr,
+		ha,
+		ma,
+		Rr,
+		vi,
+		bi,
+		gi,
+		oi,
+		ii,
+		ei,
+		ci,
+		ui,
+		fi,
+		ni,
+		mi,
+		$r,
+		Zr,
+		Ba,
+		Ra,
+		oo,
+		Ta,
+		Ia,
+		Ma,
+		ja,
+		Ca,
+		Pa,
+		xa,
+		ba,
+		Oa,
+		Da,
+		uo,
+		lo,
+		Br,
+		Hr,
+		Gr,
+		qr,
+		Yr,
+		_a,
+		yr,
+		Qa,
+		to,
+		eo,
+		mo,
+		po,
+		Ua,
+		Ha,
+		Ya,
+		ca,
+		Si,
+		Ai,
+		J,
+		gr,
+		kr,
+		Or,
+		Ir,
+		pr,
+		xr,
+		Cr,
+		Tr,
+		Pr,
 		Nr,
-		Mr,
-		Bi,
-		Hi,
-		Ii,
-		Ri,
-		Mi,
-		Pi,
-		Ti,
-		Di,
-		Wi,
-		Ki,
-		ho
+		Vi,
+		Ui,
+		Li,
+		zi,
+		Ni,
+		Fi,
+		Ei,
+		Oi,
+		Gi,
+		qi,
+		go
 	]
 });
 // src/library/create.ts
-function xo(e = {}) {
-	let t = Object.values(bo.components).map((t) => i({
+function So(e = {}) {
+	let t = Object.values(xo.components).map((t) => i({
 		name: t.name,
 		props: t.props,
 		description: t.description,
-		component: e[t.name] ?? ur[t.name] ?? Ee(t.name)
+		component: e[t.name] ?? dr[t.name] ?? De(t.name)
 	}));
 	return r({
-		root: bo.root,
-		componentGroups: yo,
+		root: xo.root,
+		componentGroups: bo,
 		components: t
 	});
 }
-var So = () => Object.keys(bo.components).filter((e) => e in ur);
-export { xo as createXRLibrary, be as createXRRenderer, he as defaultTheme, j as defineXRComponent, So as implementedComponents, _o as openuiAdditionalRules, go as openuiExamples, ur as standardComponents, vo as xrPromptOptions, bo as xrSchemaLibrary };
+var Co = () => Object.keys(xo.components).filter((e) => e in dr);
+export { So as createXRLibrary, xe as createXRRenderer, ge as defaultTheme, j as defineXRComponent, Co as implementedComponents, vo as openuiAdditionalRules, _o as openuiExamples, dr as standardComponents, yo as xrPromptOptions, xo as xrSchemaLibrary };

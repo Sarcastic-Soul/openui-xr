@@ -27,7 +27,28 @@ export const Tabs = defineXRComponent<{ items?: unknown[] }>((ctx) => {
   const triggers: { root: Container; label: Text }[] = [];
   const contents: { root: Container; slot: Slot }[] = [];
   let active = "";
+  let shown = "";
   let touched = false;
+  // When the shown tab changes, the panel area keeps its height instead of dropping at once (a
+  // streamed reply moves to each new tab as the model starts writing it, when it is still
+  // short). While streaming it holds until the new tab's content is as tall; after that it eases
+  // to the content's height.
+  const EASE_MS = 350;
+  let hold = 0; // the height being held (0: none)
+  let from = 0;
+  let elapsed = 0;
+  let target: Container | undefined;
+  const settle = (dt: number) => {
+    const goal = target?.size.peek()?.[1] ?? 0;
+    if (ctx.isStreaming && goal < hold) return true;
+    elapsed += dt;
+    const t = Math.min(1, elapsed / EASE_MS);
+    hold = goal + (from - goal) * (1 - t) ** 3; // ease-out
+    const done = t >= 1 || hold - goal < 1;
+    if (done) hold = 0;
+    panels.setProperties({ minHeight: hold });
+    return !done;
+  };
   let sizes: Record<string, number> | null = null;
   return {
     object,
@@ -70,6 +91,18 @@ export const Tabs = defineXRComponent<{ items?: unknown[] }>((ctx) => {
             ctx.invalidate();
           },
         });
+        if (on && shown !== active) {
+          const height = shown ? (panels.size.peek()?.[1] ?? 0) : 0;
+          shown = active;
+          target = contents[i].root;
+          if (height > hold) {
+            const running = hold > 0;
+            hold = from = height;
+            elapsed = 0;
+            panels.setProperties({ minHeight: hold });
+            if (!running) ctx.onFrame(settle);
+          }
+        }
         contents[i].root.setProperties({ display: on ? "flex" : "none" });
         contents[i].slot.set(item.content);
       });

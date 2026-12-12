@@ -1,10 +1,11 @@
 // Turns the runtime's evaluated element tree into uikit objects and keeps them across chunks.
 //
 // Every element gets an ElementHost holding its component instance. A Slot renders a value
-// (element, text, array) into one container, keyed by position like react-lang's renderNode:
-// the same position and component type keep their 3D objects; a host whose element renders
-// the same (rendersSame), with nothing else changed, is skipped, so a streaming reply only
-// touches the elements that changed.
+// (element, text, array) into one container, keyed by statement (see elementKey): the same key
+// and component type keep their 3D objects wherever they move, so an edit that inserts or
+// deletes a sibling leaves the others alone. A host whose element renders the same
+// (rendersSame), with nothing else changed, is skipped, so a streaming reply only touches the
+// elements that changed.
 import { isElementNode, resolveStateField, type ElementNode } from "@openuidev/lang-core";
 import { rendersSame, type RendererRuntime, type RendererView } from "@openuidev/lang-core/runtime";
 import { Component, Container, Text } from "@pmndrs/uikit";
@@ -29,6 +30,17 @@ export interface RenderCore {
 }
 
 type Item = ElementHost | TextHost;
+
+/**
+ * Who an element is, across chunks and edits: its statement (\`chart = BarChart(...)\`), else its
+ * call inside a statement (lang-core's componentId), else just its type. A slot adds the
+ * occurrence count, so \`[a, a]\` gets two hosts.
+ */
+function elementKey(node: ElementNode): string {
+  if (node.statementId) return `s:${node.statementId}`;
+  if (node.componentId) return `c:${node.componentId}`;
+  return `t:${node.typeName}`;
+}
 
 const sameScope = (a: XRScope, b: XRScope) => {
   const ka = Object.keys(a);
@@ -61,44 +73,47 @@ export class ChildSlot implements Slot {
   set(value: unknown, extra?: Partial<XRScope>): void {
     const scope = extra ? { ...this.parentScope(), ...extra } : this.parentScope();
     const values = flatten(value);
+    // Reuse by key, not by position, so inserting or deleting a sibling keeps the others' objects.
+    const old = new Map<string, Item>();
+    for (const it of this.items) old.set(it.key, it);
+    const seen = new Map<string, number>();
     const next: Item[] = [];
-    let moved = false;
-    values.forEach((v, i) => {
-      const old = this.items[i];
+    let changed = values.length !== this.items.length;
+    for (const v of values) {
+      const base = isElementNode(v) ? elementKey(v) : "text";
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      const key = `${base}#${n}`;
+      const prev = old.get(key);
       if (isElementNode(v)) {
-        if (old instanceof ElementHost && old.typeName === v.typeName) {
-          old.sync(v, scope);
-          next.push(old);
-          return;
+        if (prev instanceof ElementHost && prev.typeName === v.typeName) {
+          old.delete(key);
+          prev.sync(v, scope);
+          next.push(prev);
+          continue;
         }
-        const host = new ElementHost(this.core, v, scope);
-        if (!host.object) {
-          // No component for this type: nothing to draw, keep the position empty.
-          next.push(host);
-          return;
-        }
-        next.push(host);
-        moved = true;
-        return;
+        // A host with no component (unknown type) keeps its place but draws nothing.
+        next.push(new ElementHost(this.core, v, scope, key));
+        changed = true;
+        continue;
       }
       const text = String(v);
-      if (old instanceof TextHost) {
-        old.set(text);
-        next.push(old);
-        return;
+      if (prev instanceof TextHost) {
+        old.delete(key);
+        prev.set(text);
+        next.push(prev);
+        continue;
       }
-      next.push(new TextHost(this.core, text));
-      moved = true;
-    });
-    for (let i = values.length; i < this.items.length; i++) this.items[i].dispose();
-    for (let i = 0; i < Math.min(values.length, this.items.length); i++) {
-      if (this.items[i] !== next[i]) {
-        this.items[i].dispose();
-        moved = true;
-      }
+      next.push(new TextHost(this.core, text, key));
+      changed = true;
     }
+    for (const it of old.values()) {
+      it.dispose();
+      changed = true;
+    }
+    if (!changed) changed = next.some((it, i) => it !== this.items[i]);
     this.items = next;
-    if (moved) this.order();
+    if (changed) this.order();
   }
 
   /** Put the items' objects in the container in slot order (yoga lays out in child order). */
@@ -119,7 +134,11 @@ export class ChildSlot implements Slot {
 class TextHost {
   readonly object: Text;
   private text: string;
-  constructor(core: RenderCore, text: string) {
+  constructor(
+    core: RenderCore,
+    text: string,
+    readonly key = "",
+  ) {
     this.text = text;
     this.object = new Text({ text, color: core.theme.color.text, fontSize: core.theme.font.m, wordBreak: "break-word" });
   }
@@ -148,6 +167,7 @@ export class ElementHost {
     private readonly core: RenderCore,
     node: ElementNode,
     scope: XRScope,
+    readonly key = "",
   ) {
     this.typeName = node.typeName;
     this.node = node;

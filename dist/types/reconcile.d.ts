@@ -33,6 +33,7 @@ export declare class ChildSlot implements Slot {
 }
 export declare class ElementHost {
     private readonly core;
+    readonly key: string;
     readonly typeName: string;
     readonly object: Component | undefined;
     private instance;
@@ -44,7 +45,7 @@ export declare class ElementHost {
     private readonly ctx;
     disposed: boolean;
     pending: boolean;
-    constructor(core: RenderCore, node: ElementNode, scope: XRScope);
+    constructor(core: RenderCore, node: ElementNode, scope: XRScope, key?: string);
     /** A new chunk or pass: update unless nothing this element reads has changed. */
     sync(node: ElementNode, scope: XRScope): void;
     /** Update the instance; on a throw keep showing the last good element (React's boundary). */

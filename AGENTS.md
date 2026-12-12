@@ -37,14 +37,15 @@ track of the "Burn The Chat" OpenUI buildathon. Read README.md first.
   first pass and commit after) and a permanent subscription that re-renders. The panel is a
   uikit Container at the origin of `object` (a Group). Keep it there: uikit computes scroll
   clipping for 3D content in the parent's space.
-- `src/reconcile.ts`: `ChildSlot` keys children by position and type and reuses them across
-  chunks; `ElementHost` skips an update when `rendersSame`, the scope, the store epoch and the
+- `src/reconcile.ts`: `ChildSlot` keys children by statement name (else lang-core's
+  componentId, else type), plus an occurrence count, and reuses them across chunks and edits:
+  inserting, deleting or moving a sibling keeps the others' objects (`test/render.test.ts`); `ElementHost` skips an update when `rendersSame`, the scope, the store epoch and the
   streaming flag are unchanged, and catches errors per element (last good props stay on screen).
   `ctx.invalidate()` runs that one element again (a pass from the root would stop at the first
   unchanged parent).
-- `src/components/*.ts`: one file per group. `kit.ts` has shared styles. `index.ts` maps all 82
+- `src/components/`: one file (or folder: `charts/`, `forms/`) per group. `kit.ts` has shared styles. `index.ts` maps all 82
   names; `dataOnly` marks types the parent draws.
-- Charts (`charts.ts`) put Three.js meshes in a uikit `Content`. Content copies the inherited
+- Charts (`charts/`) put Three.js meshes in a uikit `Content`. Content copies the inherited
   `color` into child materials, so meshes restore their color in `onBeforeRender`. Content
   measures its child box only on add/remove, so call `debounceNotifyAncestorsChanged()` after
   changing nested meshes.

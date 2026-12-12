@@ -51,16 +51,22 @@ panel.object.position.set(0, 2.05, -0.9);
 scene.add(panel.object);
 
 const events = forwardHtmlEvents(canvas, () => camera, scene);
+// The wheel scrolls the panel when the pointer is over it, and zooms only over empty space.
+panel.object.addEventListener("pointerenter" as never, () => (controls.enableZoom = false));
+panel.object.addEventListener("pointerleave" as never, () => (controls.enableZoom = true));
 
 function resize() {
   const w = innerWidth;
   const h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // Center the scene in the space right of the open dock (clicks follow: rays use this projection).
+  // Center the scene in the space the open dock leaves: right of it on wide screens, above it
+  // where it is a bottom sheet (clicks follow: rays use this projection).
   const dockEl = document.querySelector<HTMLElement>(".dock");
-  const side = dockEl && !dockEl.classList.contains("folded") && w > 900 ? dockEl.offsetWidth + 16 : 0;
-  if (side) camera.setViewOffset(w, h, -side / 2, 0, w, h);
+  const open = !!dockEl && !dockEl.classList.contains("folded");
+  const side = open && w > 900 ? dockEl!.offsetWidth + 16 : 0;
+  const below = open && w <= 900 ? dockEl!.offsetHeight + 8 : 0;
+  if (side || below) camera.setViewOffset(w, h, -side / 2, below / 2, w, h);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
@@ -213,4 +219,4 @@ if (params.has("autoplay"))
 else panel.update(SAMPLES[select.value], false);
 syncEditButton();
 // ?edit (with ?sample and ?autoplay) applies the sample's saved edit after the replay.
-(window as unknown as { openuiXR: unknown }).openuiXR = { panel, replay, replayEdit, ask, camera, controls, scene, SAMPLES };
+(window as unknown as { openuiXR: unknown }).openuiXR = { panel, replay, replayEdit, ask, camera, controls, scene, SAMPLES, EDITS };
