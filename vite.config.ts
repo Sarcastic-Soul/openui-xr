@@ -111,4 +111,6 @@ export default defineConfig({
   plugins: [generate()],
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 4000 },
   server: { port: 5301, strictPort: true },
+  // @iwer/devui ships its own three; use one copy.
+  resolve: { dedupe: ["three"] },
 });

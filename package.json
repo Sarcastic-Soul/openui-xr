@@ -2,13 +2,59 @@
   "name": "openui-xr",
   "version": "0.1.0",
   "description": "Render streamed OpenUI Lang as native 3D UI in any Three.js scene, in the browser and in WebXR.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/openui-xr.js",
+  "module": "./dist/openui-xr.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/openui-xr.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "sideEffects": false,
   "scripts": {
     "vendor": "tsx scripts/vendor-library.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev": "vite",
     "build:demo": "vite build",
-    "icons": "tsx scripts/build-icons.ts"
+    "icons": "tsx scripts/build-icons.ts",
+    "build": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "prepare": "npm run build"
+  },
+  "peerDependencies": {
+    "three": ">=0.170.0"
+  },
+  "dependencies": {
+    "@openuidev/lang-core": "^1.3.0",
+    "@pmndrs/uikit": "^1.0.78",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@iwer/devui": "^2.9.2",
+    "@openuidev/react-lang": "^1.3.0",
+    "@openuidev/react-ui": "^0.20.3",
+    "@phosphor-icons/core": "^2.1.1",
+    "@pmndrs/pointer-events": "^6.6.32",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "iwer": "^2.9.2",
+    "playwright": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "ts-morph": "^28.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "openui",
@@ -17,32 +63,5 @@
     "webxr",
     "generative-ui",
     "uikit"
-  ],
-  "type": "module",
-  "dependencies": {
-    "@openuidev/lang-core": "^1.3.0",
-    "@phosphor-icons/core": "^2.1.1",
-    "@pmndrs/pointer-events": "^6.6.32",
-    "@pmndrs/uikit": "^1.0.78",
-    "@pmndrs/uikit-default": "^1.0.78",
-    "three": "^0.187.0",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@iwer/devui": "^2.9.2",
-    "@openuidev/react-lang": "^1.3.0",
-    "@openuidev/react-ui": "^0.20.3",
-    "@types/node": "^26.6.12",
-    "@types/three": "^0.187.0",
-    "iwer": "^2.9.2",
-    "playwright": "^1.66.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "ts-morph": "^28.0.0",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
-    "vitest": "^5.1.2"
-  },
-  "license": "MIT"
+  ]
 }

@@ -11,7 +11,8 @@ export async function enterXR(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   if (!native) {
     const { XRDevice, metaQuest3 } = await import("iwer");
     const device = new XRDevice(metaQuest3);
-    device.installRuntime();
+    // Chrome exposes navigator.xr even with no headset: replace it with the emulated runtime.
+    device.installRuntime({ forceInstall: true });
     const { DevUI } = await import("@iwer/devui");
     new DevUI(device);
   }
