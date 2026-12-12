@@ -20,3 +20,9 @@ how = TextContent("Cards stand off the page, so in a headset the answer has real
 btns = Buttons([Button("Try a chart", @ToAssistant("Show me a chart"), "primary"), Button("Read the code", @ToAssistant("How does it work?"), "secondary")])`,
 
 };
+
+// Saved edit-mode replies (patches), applied with renderer.edit() and no model call.
+const edits = import.meta.glob("../../fixtures/edits/*.oui", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+export const EDITS: Record<string, string> = {
+  "Dashboard (charts)": edits["../../fixtures/edits/dashboard.oui"] ?? "",
+};

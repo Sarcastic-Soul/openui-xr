@@ -1,6 +1,7 @@
 // Small building blocks the 3D components share: text styles, surfaces and buttons.
 import { Container, Text, type ContainerProperties, type TextProperties } from "@pmndrs/uikit";
 import type { XRTheme } from "../theme";
+import type { XRContext } from "../types";
 
 export type TextRole = "body" | "small" | "large" | "small-heavy" | "large-heavy" | "title" | "subtitle" | "label" | "mono";
 
@@ -146,4 +147,13 @@ export function clickWhen(allowed: () => boolean, fn: () => void) {
     e?.stopPropagation?.();
     if (allowed()) fn();
   };
+}
+
+/**
+ * An image URL that is safe to load now: not while the element is still being written (a
+ * half-streamed "/img/bea" would be fetched and fail), and only http(s), data, blob or paths.
+ */
+export function imageSrc(ctx: XRContext, src: unknown): string | undefined {
+  if (ctx.partial || typeof src !== "string") return undefined;
+  return /^(https?:|data:|blob:|\/|\.\.?\/)/.test(src) ? src : undefined;
 }

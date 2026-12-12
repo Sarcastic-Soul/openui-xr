@@ -4,7 +4,7 @@ import type { XRTheme } from "../theme";
 import { disposeObject } from "../reconcile";
 import { defineXRComponent, type XRContext } from "../types";
 import { IconView, iconProps, tone } from "./icon";
-import { Label, clickWhen } from "./kit";
+import { Label, clickWhen, imageSrc } from "./kit";
 
 const TAG_SIZES = { sm: { font: 12, py: 2, px: 8, icon: 12 }, md: { font: 13, py: 4, px: 10, icon: 14 }, lg: { font: 15, py: 6, px: 12, icon: 16 } };
 
@@ -133,7 +133,7 @@ class ListRow {
     const image = variant === "image" && props.image?.src;
     this.badge.setProperties({ width: small ? 24 : 32, height: small ? 24 : 32 });
     this.num.setProperties({ text: String(index + 1), display: image ? "none" : "flex" });
-    this.img.setProperties({ src: image || undefined, display: image ? "flex" : "none" });
+    this.img.setProperties({ src: imageSrc(this.ctx, image), display: image ? "flex" : "none" });
     this.title.set(props.title);
     this.subtitle.set(small ? "" : props.subtitle);
     const clickable = !!props.action;

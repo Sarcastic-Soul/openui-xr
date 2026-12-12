@@ -13,13 +13,16 @@
       <header>
         <b>OpenUI XR</b>
         <span id="status" class="status">ready</span>
+        <button id="fold" class="fold" aria-expanded="true" aria-controls="dock-body">Hide</button>
       </header>
+      <div id="dock-body" class="dock-body">
       <label class="field">
         <span>Ask the model</span>
         <textarea id="prompt" rows="3" placeholder="Plan a 3 day trip to Lisbon with a budget table"></textarea>
       </label>
       <div class="row">
         <button id="ask" class="primary">Ask (live)</button>
+        <button id="edit" title="Send the program on screen and your request; the model answers with changed statements only">Edit (live)</button>
         <button id="stop">Stop</button>
       </div>
       <label class="field">
@@ -28,9 +31,11 @@
       </label>
       <div class="row">
         <button id="replay">Replay</button>
-        <button id="vr" class="ghost">Enter VR (emulated)</button>
+        <button id="replay-edit" title="Stream a saved edit-mode reply into the answer on screen">Replay edit</button>
+        <button id="vr" class="ghost" title="Starts a WebXR session; without a headset, Meta's IWER emulator">Enter VR</button>
       </div>
       <pre id="code" class="code" aria-label="OpenUI Lang as it streams"></pre>
+      </div>
     </aside>
     <script type="module" src="./src/main.ts"></script>
   </body>

@@ -52,6 +52,24 @@ describe("fixtures", () => {
     });
   }
 
+  it("applies the saved dashboard edit while it streams", async () => {
+    const errors: OpenUIError[] = [];
+    const r = createXRRenderer({ library, onError: (e) => errors.splice(0, errors.length, ...e) });
+    r.update(readFileSync(join(dir, "dashboard.oui"), "utf8"), false);
+    const patch = readFileSync(join(dir, "edits/dashboard.oui"), "utf8");
+    for (let i = 1; i < patch.length; i += 23) r.edit(patch.slice(0, i), true);
+    const merged = r.edit(patch, false);
+    await new Promise((res) => setTimeout(res, 20));
+    expect(errors.map((e) => `${e.code}: ${e.message}`)).toEqual([]);
+    expect(merged).toContain('"stacked"');
+    expect(merged.split("\n")[0]).toBe("root = Stack([title, note, kpis, salesCard, row, trendCard, shareCard, scatterCard])");
+    expect(merged).toContain("k1m = MetricIndicatorInline"); // untouched statements stay
+    expect(typeNames(merged).has("Callout")).toBe(true);
+    // A second edit applies to the merged program.
+    expect(r.edit('note = null\nroot = Stack([title, kpis, salesCard, row, trendCard, shareCard, scatterCard])', false)).not.toContain("note =");
+    r.dispose();
+  });
+
   it("cover every component of the standard library", () => {
     const used = new Set(fixtures.flatMap((f) => [...typeNames(f.program)]));
     const all = Object.keys(xrSchemaLibrary.components);

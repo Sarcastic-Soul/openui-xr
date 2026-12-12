@@ -3,7 +3,7 @@
 import { Container, Image as UiImage, Text } from "@pmndrs/uikit";
 import { defineXRComponent } from "../types";
 import { IconView, tone } from "./icon";
-import { Label as TextLabel, surfaceStyle, textStyle } from "./kit";
+import { Label as TextLabel, imageSrc, surfaceStyle, textStyle } from "./kit";
 import { MarkdownView } from "./markdown";
 
 export const MarkDownRenderer = defineXRComponent<{ textMarkdown: string; variant?: "clear" | "card" | "sunk" }>((ctx) => {
@@ -113,7 +113,7 @@ function imageView(ctx: Parameters<Parameters<typeof defineXRComponent>[0]>[0], 
   return {
     object,
     set(nextSrc: unknown, altText: unknown) {
-      const s = typeof nextSrc === "string" && /^(https?:|data:|\/)/.test(nextSrc) ? nextSrc : "";
+      const s = imageSrc(ctx, nextSrc) ?? "";
       // The alt text stands in for a missing image (it would draw over a loaded one).
       alt.setProperties({ text: String(altText ?? "") || "Image", display: s ? "none" : "flex" });
       if (s !== src) {

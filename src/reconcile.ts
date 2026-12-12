@@ -170,11 +170,13 @@ export class ElementHost {
     if (this.disposed) return;
     const same =
       rendersSame(this.node, node) &&
+      // An element that just got its closing paren updates too (images wait for it, see imageSrc).
+      this.node.partial === node.partial &&
       sameScope(this.scope, scope) &&
       this.seenEpoch === this.core.epoch &&
       this.seenStreaming === this.core.isStreaming;
     this.scope = scope;
-    if (!rendersSame(this.node, node)) this.node = node;
+    if (!rendersSame(this.node, node) || this.node.partial !== node.partial) this.node = node;
     if (same) return;
     this.run(this.node);
   }
@@ -218,6 +220,9 @@ export class ElementHost {
       },
       get isStreaming() {
         return core.isStreaming;
+      },
+      get partial() {
+        return host.node.partial === true;
       },
       get scope() {
         return host.scope;

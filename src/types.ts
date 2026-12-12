@@ -27,6 +27,8 @@ export interface Slot {
 export interface XRContext {
   readonly theme: XRTheme;
   readonly view: RendererView;
+  /** This element's own call is still being written (its props may be cut off mid-value). */
+  readonly partial: boolean;
   /** Streaming (or a framed response not finished yet): inputs must not take changes. */
   readonly isStreaming: boolean;
   readonly scope: XRScope;

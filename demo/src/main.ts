@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { reversePainterSortStable } from "@pmndrs/uikit";
 import { forwardHtmlEvents } from "@pmndrs/pointer-events";
 import { createXRLibrary, createXRRenderer } from "../../src";
-import { SAMPLES } from "./samples";
+import { EDITS, SAMPLES } from "./samples";
 import { enterXR, updateXRPointers } from "./xr";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -35,9 +35,11 @@ controls.enableDamping = true;
 
 // ─── OpenUI XR ──────────────────────────────────────────────────────────────
 const library = createXRLibrary();
+const PIXEL = 0.0015; // meters per uikit pixel (the renderer's default pixelSize)
 const panel = createXRRenderer({
   library,
   width: 820,
+  pixelSize: PIXEL,
   maxHeight: new URLSearchParams(location.search).has("full") ? undefined : 1100,
   onAction: (event) => {
     status(`action: ${event.type} "${event.humanFriendlyMessage ?? ""}"`);
@@ -55,10 +57,16 @@ function resize() {
   const h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  // Center the scene in the space right of the open dock (clicks follow: rays use this projection).
+  const dockEl = document.querySelector<HTMLElement>(".dock");
+  const side = dockEl && !dockEl.classList.contains("folded") && w > 900 ? dockEl.offsetWidth + 16 : 0;
+  if (side) camera.setViewOffset(w, h, -side / 2, 0, w, h);
+  else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize);
-resize();
+// On a narrow or portrait screen, start further back so the whole panel width fits.
+if (innerWidth / innerHeight < 1.2) camera.position.z += 1.3 * (1.2 - innerWidth / innerHeight) + 0.4;
 
 let last = performance.now();
 renderer.setAnimationLoop((time) => {
@@ -67,6 +75,9 @@ renderer.setAnimationLoop((time) => {
   events.update();
   updateXRPointers(scene, time);
   panel.tick(delta);
+  // A long answer (?full) can hang below the floor; hide the grid then, or its lines cut the panel.
+  const height = (panel.panel.size.peek()?.[1] ?? 0) * PIXEL;
+  floor.visible = panel.object.position.y - height > 0.02;
   if (!renderer.xr.isPresenting) controls.update();
   renderer.render(scene, camera);
 });
@@ -99,14 +110,31 @@ async function replay(program: string) {
   status(`replayed in ${((performance.now() - started) / 1000).toFixed(1)} s`);
 }
 
-async function ask(prompt: string) {
+/** Stream a saved edit-mode reply into the answer on screen, at model speed. */
+async function replayEdit(patch: string) {
   const id = ++run;
-  status("asking the model…");
   const started = performance.now();
+  for (let i = 0; i < patch.length; ) {
+    if (id !== run) return;
+    i = Math.min(patch.length, i + 3 + Math.floor(Math.random() * 6));
+    showCode(panel.edit(patch.slice(0, i), true));
+    status(`editing: ${i} of ${patch.length} chars`);
+    await new Promise((r) => setTimeout(r, 18));
+  }
+  showCode(panel.edit(patch, false));
+  status(`edit applied in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+}
+
+/** Ask the model; with `edit`, send the program on screen and merge the patch it returns. */
+async function ask(prompt: string, edit = false) {
+  const id = ++run;
+  status(edit ? "asking for an edit…" : "asking the model…");
+  const started = performance.now();
+  const current = edit ? (panel.program() ?? "") : "";
   const res = await fetch("/api/generate", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify(edit ? { prompt, current } : { prompt }),
   }).catch((e: Error) => e);
   if (res instanceof Error || !res.ok || !res.body) {
     status(res instanceof Error ? res.message : `${res.status}: ${(await res.text()).slice(0, 120)}`);
@@ -124,13 +152,30 @@ async function ask(prompt: string) {
     }
     if (done) break;
     text += decoder.decode(value, { stream: true });
-    panel.update(text, true);
-    showCode(text);
+    if (edit) showCode(panel.edit(text, true));
+    else {
+      panel.update(text, true);
+      showCode(text);
+    }
     status(`${model}: ${text.length} chars`);
   }
-  panel.update(text, false);
+  if (edit) showCode(panel.edit(text, false));
+  else panel.update(text, false);
   status(`${model}: done in ${((performance.now() - started) / 1000).toFixed(1)} s`);
 }
+
+// The dock folds to its header (button in the header); on narrow screens it starts folded.
+const dock = document.querySelector<HTMLElement>(".dock")!;
+const fold = $<HTMLButtonElement>("fold");
+const setFolded = (folded: boolean) => {
+  dock.classList.toggle("folded", folded);
+  fold.textContent = folded ? "Show" : "Hide";
+  fold.setAttribute("aria-expanded", String(!folded));
+  resize();
+};
+fold.addEventListener("click", () => setFolded(!dock.classList.contains("folded")));
+setFolded(matchMedia("(max-width: 900px)").matches);
+resize();
 
 const select = $<HTMLSelectElement>("sample");
 for (const name of Object.keys(SAMPLES)) select.add(new Option(name, name));
@@ -138,6 +183,18 @@ $("replay").addEventListener("click", () => void replay(SAMPLES[select.value]));
 $("ask").addEventListener("click", () => {
   const prompt = $<HTMLTextAreaElement>("prompt").value.trim();
   if (prompt) void ask(prompt);
+});
+$("edit").addEventListener("click", () => {
+  const prompt = $<HTMLTextAreaElement>("prompt").value.trim();
+  if (prompt) void ask(prompt, true);
+  else status("type what to change first");
+});
+const editButton = $<HTMLButtonElement>("replay-edit");
+const syncEditButton = () => (editButton.disabled = !EDITS[select.value]);
+select.addEventListener("change", syncEditButton);
+editButton.addEventListener("click", () => {
+  const patch = EDITS[select.value];
+  if (patch) void replayEdit(patch);
 });
 $("stop").addEventListener("click", () => {
   run++;
@@ -149,6 +206,11 @@ $("vr").addEventListener("click", () => void enterXR(renderer, scene, camera).ca
 const params = new URLSearchParams(location.search);
 const pick = params.get("sample");
 if (pick && SAMPLES[pick]) select.value = pick;
-if (params.has("autoplay")) void replay(SAMPLES[select.value]);
+if (params.has("autoplay"))
+  void replay(SAMPLES[select.value]).then(async () => {
+    if (params.has("edit") && EDITS[select.value]) await replayEdit(EDITS[select.value]);
+  });
 else panel.update(SAMPLES[select.value], false);
-(window as unknown as { openuiXR: unknown }).openuiXR = { panel, replay, ask, camera, controls, scene, SAMPLES };
+syncEditButton();
+// ?edit (with ?sample and ?autoplay) applies the sample's saved edit after the replay.
+(window as unknown as { openuiXR: unknown }).openuiXR = { panel, replay, replayEdit, ask, camera, controls, scene, SAMPLES };

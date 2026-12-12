@@ -12,7 +12,7 @@ import { disposeObject } from "../reconcile";
 import { defineXRComponent, type XRContext } from "../types";
 import type { XRTheme } from "../theme";
 import { IconView, iconProps } from "./icon";
-import { Label, textStyle } from "./kit";
+import { Label, imageSrc, textStyle } from "./kit";
 
 // ─── Shared field plumbing ───────────────────────────────────────────────────
 
@@ -760,7 +760,7 @@ export const OptionCards = defineXRComponent<SelectProps>((ctx) => {
         card.icon.object.setProperties({ display: ip ? "flex" : "none" });
         if (ip) card.icon.set(ip.name, ip.category);
         card.icon.style(22, on ? t.color.accent : t.color.text);
-        card.img.setProperties({ display: imgSrc ? "flex" : "none", src: imgSrc || undefined });
+        card.img.setProperties({ display: imgSrc ? "flex" : "none", src: imageSrc(ctx, imgSrc) });
         card.tick.object.setProperties({ visibility: on ? "visible" : "hidden" });
         card.title.set(item.title);
         card.subtitle.set(item.subtitle);

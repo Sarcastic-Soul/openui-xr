@@ -17,7 +17,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
   background: rgba(27, 25, 23, 0.86); border: 1px solid var(--line); border-radius: 14px;
   backdrop-filter: blur(6px);
 }
-.dock header { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
+.dock header { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.dock header b { flex-shrink: 0; }
+.dock header .status { flex: 1; text-align: right; }
+.dock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+button.fold { flex: 0 0 auto; padding: 4px 9px; font-size: 12px; }
+.dock.folded { bottom: auto; }
+.dock.folded .dock-body { display: none; }
+@media (max-width: 900px) {
+  .dock { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 62vh; }
+  .dock.folded { bottom: 8px; }
+  .code { display: none; }
+}
 .status { font: 12px ui-monospace, monospace; color: var(--soft); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--soft); }
 textarea, select {

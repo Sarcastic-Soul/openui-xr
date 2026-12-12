@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 
-// The demo's live mode: POST /api/generate { prompt } streams OpenUI Lang from OpenUI Gateway.
+// The demo's live mode: POST /api/generate { prompt, current? } streams OpenUI Lang from OpenUI
+// Gateway. With `current` (the program on screen) it asks for an edit-mode patch instead.
 // The key stays on this server. It is read from THESYS_API_KEY, or from the env file named by
 // OPENUI_XR_ENV (default: ./.env.local), and never sent to the browser.
 // Example: OPENUI_XR_ENV=../app/.env npm run dev
@@ -30,7 +31,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
 }
 
 function generate(): Plugin {
-  let systemPrompt: string | undefined;
+  const prompts = new Map<boolean, string>();
   return {
     name: "openui-xr-generate",
     configureServer(server) {
@@ -45,16 +46,23 @@ function generate(): Plugin {
           return res.end("Live mode needs THESYS_API_KEY on the demo server (see README).");
         }
         let prompt = "";
+        let current = "";
         try {
-          prompt = String(JSON.parse(await readBody(req)).prompt ?? "").slice(0, 2000);
+          const body = JSON.parse(await readBody(req));
+          prompt = String(body.prompt ?? "").slice(0, 2000);
+          current = typeof body.current === "string" ? body.current.slice(0, 40000) : "";
         } catch {
           res.statusCode = 400;
-          return res.end("Send JSON: { prompt }");
+          return res.end("Send JSON: { prompt, current? }");
         }
-        if (!systemPrompt) {
+        const edit = current.trim().length > 0;
+        if (!prompts.has(edit)) {
           const mod = await server.ssrLoadModule("/src/server-prompt.ts");
-          systemPrompt = mod.systemPrompt() as string;
+          prompts.set(edit, mod.systemPrompt(edit) as string);
         }
+        const systemPrompt = prompts.get(edit)!;
+        // Edit mode: the model sees the program on screen and answers with changed statements only.
+        const user = edit ? `The current UI:\n\n\`\`\`openui\n${current}\n\`\`\`\n\nChange it: ${prompt}` : prompt;
         const upstream = await fetch(GATEWAY, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
@@ -63,7 +71,7 @@ function generate(): Plugin {
             stream: true,
             messages: [
               { role: "system", content: systemPrompt },
-              { role: "user", content: prompt },
+              { role: "user", content: user },
             ],
           }),
         }).catch((e: Error) => e);
@@ -74,6 +82,7 @@ function generate(): Plugin {
         }
         res.setHeader("content-type", "text/plain; charset=utf-8");
         res.setHeader("x-model", MODEL);
+        res.setHeader("x-edit", edit ? "1" : "0");
         // Server-sent events from the gateway: forward only the text.
         const decoder = new TextDecoder();
         let buffer = "";

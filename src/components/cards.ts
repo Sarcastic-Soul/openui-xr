@@ -6,7 +6,7 @@ import { Container, Image as UiImage, Text } from "@pmndrs/uikit";
 import { disposeObject } from "../reconcile";
 import { defineXRComponent, type Slot, type XRContext } from "../types";
 import { IconView, iconProps, tone } from "./icon";
-import { Label } from "./kit";
+import { Label, imageSrc } from "./kit";
 import { MarkdownView } from "./markdown";
 
 // ─── Text atoms ──────────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ export const ImageText = defineXRComponent<{ src: string; alt?: string; title: s
         const vertical = p.layout === "vertical";
         object.setProperties({ flexDirection: vertical ? "column" : "row", alignItems: vertical ? "flex-start" : "center" });
         const side = Math.max(16, Math.min(160, Number(p.imageSize) || 40));
-        img.setProperties({ width: side, height: side, src: p.src || undefined });
+        img.setProperties({ width: side, height: side, src: imageSrc(ctx, p.src) });
         title.set(p.title);
         title.object.setProperties({ fontWeight: p.bold === false ? "medium" : "semi-bold" });
         subtitle.set(p.subtitle);
@@ -113,7 +113,7 @@ export const ImageTextLarge = defineXRComponent<{ src: string; alt?: string; tit
   return {
     object,
     update(p) {
-      img.setProperties({ src: p.src || undefined });
+      img.setProperties({ src: imageSrc(ctx, p.src) });
       title.set(p.title);
       title.object.setProperties({ fontWeight: p.bold === false ? "medium" : "bold" });
       subtitle.set(p.subtitle);
@@ -246,7 +246,7 @@ export const ContextCardItem = defineXRComponent<{ title?: unknown; body?: strin
     object,
     update(p) {
       object.setProperties({ backgroundColor: p.bgColor === "gray" ? ctx.theme.color.sunk : "#fbefe8", borderWidth: 0 });
-      bg.setProperties({ src: p.bgImageSrc || undefined, display: p.bgImageSrc ? "flex" : "none" });
+      bg.setProperties({ src: imageSrc(ctx, p.bgImageSrc), display: p.bgImageSrc ? "flex" : "none" });
       if (isElementNode(p.title)) {
         titleText.set("");
         tagSlot.set(p.title);
@@ -305,7 +305,7 @@ export const VisualCardItem = defineXRComponent<{ body?: unknown; tag?: unknown;
   return {
     object,
     update(p) {
-      bg.setProperties({ src: p.bgImageSrc || undefined });
+      bg.setProperties({ src: imageSrc(ctx, p.bgImageSrc) });
       tag.set(p.tag);
       body.set(p.body);
     },

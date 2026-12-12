@@ -1,0 +1,4 @@
+title = TextContent("Coffee shop: third quarter, stacked", "large-heavy")
+sales = BarChart(months, [espresso, latte, filter], "stacked", "Month", "Cups")
+note = Callout("info", "Edited in place", "Only these statements came back from the model: the title, the chart and this note. Everything else stayed.")
+root = Stack([title, note, kpis, salesCard, row, trendCard, shareCard, scatterCard])
