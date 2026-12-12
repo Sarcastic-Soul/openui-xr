@@ -14,7 +14,9 @@ export async function enterXR(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
     // Chrome exposes navigator.xr even with no headset: replace it with the emulated runtime.
     device.installRuntime({ forceInstall: true });
     const { DevUI } = await import("@iwer/devui");
-    new DevUI(device);
+    device.installDevUI(DevUI);
+    // For scripted checks (scripts/vr-check.mjs): move a controller and pull its trigger.
+    (window as unknown as { xrDevice: unknown }).xrDevice = device;
   }
   const session = await navigator.xr!.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] });
   await renderer.xr.setSession(session);
@@ -27,7 +29,8 @@ export async function enterXR(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
       new THREE.LineBasicMaterial({ color: "#e4572e" }),
     );
     controller.add(ray);
-    const pointer = createRayPointer(() => camera, { current: controller }, {});
+    // A trigger pull is slower than a mouse click: allow 800 ms from press to release (default 300).
+    const pointer = createRayPointer(() => camera, { current: controller }, {}, { clickThresholdMs: 800 });
     pointers.push(pointer);
     controller.addEventListener("selectstart", () => pointer.down({ button: 0, timeStamp: performance.now() }));
     controller.addEventListener("selectend", () => pointer.up({ button: 0, timeStamp: performance.now() }));

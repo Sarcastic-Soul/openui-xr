@@ -14,8 +14,8 @@ A renderer for [OpenUI](https://github.com/thesysdev/openui). The model writes t
 
 - **All 82 components of the OpenUI standard library** (`@openuidev/react-ui@0.20.3`), with the same names, props and descriptions. 68 have their own 3D component. The other 14 (`TabItem`, `Series`, `SelectItem` and so on) are data that their parent draws.
 - **Same prompt as react-ui.** The component schemas are copied from react-ui by a script (`npm run vendor`), and a test checks that `xrSchemaLibrary.toSpec()` and the prompt options deep-equal react-ui's. Your backend does not change.
-- **Edits in place.** `renderer.edit(patch, isStreaming)` merges an edit-mode reply (only the statements that changed) into the answer on screen, with lang-core's `mergeStatements`.
-- **Streams.** Built on `createRendererRuntime` from `@openuidev/lang-core/runtime`. Each chunk updates the existing objects in place (keyed by position and type, skipped when `rendersSame`), so nothing flickers or rebuilds. Inputs stay disabled until streaming ends.
+- **Edits in place.** `renderer.edit(patch, isStreaming)` merges an edit-mode reply (only the statements that changed) into the answer on screen, with lang-core's `mergeStatements`. Only the changed statements and their parents run again; inserting, deleting or moving a statement keeps every other object.
+- **Streams.** Built on `createRendererRuntime` from `@openuidev/lang-core/runtime`. Each chunk updates the existing objects in place (keyed by statement name, skipped when `rendersSame`), so nothing flickers or rebuilds. Inputs stay disabled until streaming ends.
 - **Interactive.** Buttons run actions (`@ToAssistant`, `@OpenUrl`, `@Set`, `@Run`, `@Reset`), forms keep values in the runtime's form state and validate with OpenUI's rules, `$variables` bind both ways, and `Query()` and `Mutation()` call your tool provider.
 - **Charts in 3D.** Bar, horizontal bar, line, area, radar, pie, radial, single stacked bar and scatter charts are real geometry with hover readouts. In a scatter chart the `z` value becomes depth.
 - **Desktop and WebXR.** Pointer events come from `@pmndrs/pointer-events`, so mouse, touch and controller rays all work. The demo starts Meta's IWER emulator when there is no headset.
@@ -34,6 +34,11 @@ The built library (`dist/`) is committed, so this needs no git, no build and no 
 
 `three` is a peer dependency. `@pmndrs/pointer-events` is only needed for clicks (any uikit event setup works).
 
+Two things you may see while installing or type-checking:
+
+- npm 12 lists `@openuidev/lang-core` under blocked install scripts. That script only sends OpenUI's install telemetry (it turns off with `DO_NOT_TRACK=1` or `OPENUI_TELEMETRY_DISABLED=1`); nothing here needs it, so leaving it blocked is fine.
+- `@pmndrs/pointer-events` declares its own types for three's pointer events, which clash with recent `@types/three` (`TS2717` in `node_modules/@pmndrs/pointer-events/dist/index.d.ts`). Set `"skipLibCheck": true` in `tsconfig.json`, as this repo does.
+
 ## Usage
 
 ```ts
@@ -51,7 +56,7 @@ const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 5
 const ui = createXRRenderer({
   library: createXRLibrary(),
   maxHeight: 1100, // uikit pixels; longer answers scroll inside the panel
-  onAction: (event) => sendToYourChat(event), // e.g. continue_conversation with formState
+  onAction: (event) => sendToYourChat(event), // e.g. continue_conversation with formState (below)
   toolProvider: { getWeather: async (args) => fetchWeather(args) }, // for Query() / Mutation()
 });
 ui.object.position.set(0, 1.6, -1); // meters; the panel hangs from its top edge
@@ -76,6 +81,8 @@ renderer.setAnimationLoop((time) => {
 });
 ```
 
+`event.formState` is keyed by form name, then field: `{ booking: { name: { value: "Ana" } } }`. Like react-ui, a field the user never touched is not in it, even when it shows a default (a Slider's start value, an unticked CheckBox, a Radio, Switch or Chips default). Read missing fields as their defaults.
+
 The backend uses the standard OpenUI prompt. Either keep `openuiLibrary` from `@openuidev/react-ui` on the server, or use the copy in this package, which is equal to it:
 
 ```ts
@@ -87,21 +94,23 @@ const system = generateSystemPrompt({ library: xrSchemaLibrary.toSpec(), promptO
 
 ### Editing an answer
 
-For a follow-up like "make the chart stacked", ask the model for an edit instead of a new answer: add `editMode: true` to the prompt options, and send the program on screen (`ui.program()`) with the request. The reply holds only the statements that changed. Stream it into `edit()`:
+For a follow-up like "make the chart stacked", ask the model for an edit instead of a new answer: add `editMode: true` to the prompt options, and send the program on screen (`ui.program()`, which is `null` before the first answer) with the request. The reply holds only the statements that changed. Stream it into `edit()`:
 
 ```ts
 const system = generateSystemPrompt({ library: xrSchemaLibrary.toSpec(), promptOptions: { ...xrPromptOptions, editMode: true } });
 // user message: the current program in an openui fence, then the request
 
 let patch = "";
-for await (const chunk of streamEdit(ui.program(), "Make the chart stacked")) {
+const current = ui.program();
+if (current === null) throw new Error("nothing to edit yet: send a normal request first");
+for await (const chunk of streamEdit(current, "Make the chart stacked")) {
   patch += chunk;
   ui.edit(patch, true); // merges whole lines while streaming
 }
 const merged = ui.edit(patch, false); // the full program now on screen; save it as the new answer
 ```
 
-Statements with the same name replace the old ones, new names are added, `name = null` deletes, and anything `root` no longer reaches is dropped. While streaming, a statement replaces the old one only once its line is complete.
+Statements with the same name replace the old ones, new names are added, `name = null` deletes, and anything `root` no longer reaches is dropped. While streaming, a statement replaces the old one only once its line is complete. Objects are keyed by statement name, so only changed statements (and the parents that list them) are built again. On the demo dashboard, the saved edit adds a note near the top, retitles and restacks the chart: 413 of the 426 Three.js objects stay the same objects. The other 13 are the new title's glyphs and the icon meshes of the moved KPI cards, which uikit's Svg rebuilds itself.
 
 ### Your own components
 
@@ -145,7 +154,7 @@ npm run typecheck
 npm run build     # the library, into dist/
 ```
 
-103 tests, all passing. The OpenUI spec's whole conformance suite (`spec/fixtures/1.0`, copied into `test/conformance/1.0`) runs through `createXRRenderer`:
+108 tests, all passing. The OpenUI spec's whole conformance suite (`spec/fixtures/1.0`, copied into `test/conformance/1.0`) runs through `createXRRenderer`:
 
 | Spec cases | Through | Result |
 |---|---|---|
@@ -161,7 +170,7 @@ The other tests:
 - **Spec equality (4).** The copied schemas, component names and prompt options deep-equal those in the installed `@openuidev/react-ui@0.20.3`.
 - **Standard components (4).** Clicks through the real uikit handlers on option cards, chips, checkboxes, radios, a required Select and required single and range DatePickers (the submit is blocked until they have values), a Modal bound to `$show`, and Tabs.
 - **Fixtures (7).** Each of the 5 programs in `fixtures/` streams in 37-character chunks with no parse, validation or render errors at any point; together they use every component; and the saved dashboard edit streams through `edit()`.
-- **Rendering and axes (2).** Objects are kept across chunks; chart axes use round steps.
+- **Rendering, identity and axes (7).** Objects are kept across chunks; inserting a sibling at the start or in the middle, deleting one, or swapping them keeps every other object (and the order follows); the saved dashboard edit runs only the five hosts it touches; chart axes use round steps.
 
 ## Demo
 
@@ -171,7 +180,7 @@ npm run dev            # http://localhost:5301 (PORT=... for another port)
 ```
 
 - **Replay** streams a saved program with no model call. Pick one of the samples (dashboard, trip plan, booking form, shop, a recorded real model answer, a welcome card) and press Replay.
-- **Replay edit** (dashboard) streams a saved edit-mode reply into the answer on screen: a new title, a note and a stacked chart, with everything else kept.
+- **Replay edit** (dashboard) streams a saved edit-mode reply into the answer on screen: a new title, a note and a stacked chart. The KPI cards and the other charts keep their objects (they move down; nothing re-grows).
 - **Ask (live)** sends your prompt to the OpenUI Gateway (`https://api.thesys.dev/v1`, model `google/gemini-4-hydrogen-free`) through a small route in the Vite dev server. The key stays in that server process and never reaches the browser. Get a key at [console.thesys.dev/keys](https://console.thesys.dev/keys), then either export it or put it in a gitignored env file:
 
   ```bash
@@ -181,8 +190,8 @@ npm run dev            # http://localhost:5301 (PORT=... for another port)
 
   `OPENUI_XR_MODEL` picks another model.
 - **Edit (live)** sends the program on screen and your request in edit mode; the model's patch streams in through `edit()`.
-- **Enter VR** starts a WebXR session. Without a headset it uses Meta's [IWER](https://github.com/meta-quest/immersive-web-emulator) with its DevUI, so you can move the head and the controllers; pull the trigger to click.
-- Drag to orbit and scroll to zoom. Add `?full` to the URL to show the whole panel without inner scrolling. **Hide** folds the dock (it starts folded at 900 px wide or less).
+- **Enter VR** starts a WebXR session. Without a headset it uses Meta's [IWER](https://github.com/meta-quest/immersive-web-emulator) with its DevUI, so you can move the head and the controllers; pull the trigger to click. `npm run check:vr` (with the dev server running) proves this path: it aims the emulated right controller at a panel button, pulls the trigger, checks that the button's action arrived, and saves a screenshot with the DevUI ([docs/vr.png](docs/vr.png)).
+- Drag empty space to orbit; the wheel zooms over empty space and scrolls the panel when the pointer is over it. Add `?full` to the URL to show the whole panel without inner scrolling. **Hide** folds the dock (it starts folded at 900 px wide or less).
 
 ### Scenario for a screen recording
 

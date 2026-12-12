@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Text } from "@pmndrs/uikit";
 import { createXRLibrary, createXRRenderer } from "../src";
+import { ElementHost } from "../src/reconcile";
 
 const texts = (root: import("three").Object3D) => {
   const out: string[] = [];
@@ -103,4 +105,23 @@ c = BarChart(["x", "y"], [Series("n", [1, 2])])`;
     expect(order).toEqual(["c", "b", "a"]);
     r.dispose();
   });
+});
+
+it("the saved dashboard edit re-runs only the statements it changed", () => {
+  const r = createXRRenderer({ library: createXRLibrary() });
+  r.update(readFileSync("fixtures/dashboard.oui", "utf8"), false);
+  const ran: string[] = [];
+  const run = ElementHost.prototype.run;
+  ElementHost.prototype.run = function (this: ElementHost, node: Parameters<typeof run>[0]) {
+    ran.push(node.statementId ?? node.componentId ?? node.typeName);
+    return run.call(this, node);
+  };
+  try {
+    r.edit(readFileSync("fixtures/edits/dashboard.oui", "utf8"), false);
+  } finally {
+    ElementHost.prototype.run = run;
+  }
+  // root (new child list), the three edited statements, and the card around the chart.
+  expect(ran.sort()).toEqual(["note", "root", "sales", "salesCard", "title"]);
+  r.dispose();
 });

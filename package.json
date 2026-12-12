@@ -28,6 +28,7 @@
     "build:demo": "vite build",
     "icons": "tsx scripts/build-icons.ts",
     "build": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "check:vr": "node scripts/vr-check.mjs .scratch/vr-check.png",
     "check:dist": "npm run build && git diff --exit-code --stat -- dist"
   },
   "peerDependencies": {

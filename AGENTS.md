@@ -8,6 +8,9 @@ track of the "Burn The Chat" OpenUI buildathon. Read README.md first.
 - `npm test`: vitest in Node, no browser. Must stay green.
 - `npm run typecheck`, `npm run build` (library into `dist/`), `npm run build:demo` (Vite demo).
 - `npm run dev`: demo on port 5301 (strict; `PORT` changes it). Live mode needs the key, see below.
+- `npm run check:vr` (dev server running): starts the IWER session, pulls the emulated right
+  controller's trigger on a panel button and fails if the action does not arrive. Run it after
+  changes to `demo/src/xr.ts` or pointer handling.
 - `node scripts/shot.mjs <url|/path> <out.png> [waitMs] [js]`: screenshot with Playwright's
   Chromium (`CHROME_PATH` for an installed Chrome). Look at screenshots after visual changes;
   tests do not see layout.
