@@ -1,0 +1,53 @@
+# OpenUI XR: notes for agents
+
+A renderer that draws streamed OpenUI Lang as uikit (Three.js) objects. Entry for the Renderer
+track of the "Burn The Chat" OpenUI buildathon. Read README.md first.
+
+## Commands
+
+- `npm test`: vitest in Node, no browser. Must stay green.
+- `npm run typecheck`, `npm run build` (library into `dist/`), `npm run build:demo` (Vite demo).
+- `npm run dev`: demo on port 5301 (strict). Live mode needs the key, see below.
+- `node scripts/shot.mjs <url> <out.png> [waitMs] [js]`: screenshot with system Chrome
+  (swiftshader). Look at screenshots after visual changes; tests do not see layout.
+
+## Rules
+
+- The OpenUI prompt must stay identical to react-ui's. Never edit `src/library/generated/` by
+  hand: change `scripts/vendor-library.ts` and run `npm run vendor` (its argument is an openui clone at the
+  `@openuidev/react-ui@0.20.3` tag). `test/library-spec.test.ts` checks the equality.
+- `THESYS_API_KEY` lives only in the dev server process (`vite.config.ts` route `/api/generate`).
+  Never print, log, commit or send it to the browser. Real model calls are rationed (a shared
+  free allowance): build and test with `fixtures/*.oui` and the Replay button.
+- Icons are Phosphor only. No Lucide at runtime: `scripts/build-icons.ts` only reads Lucide's
+  icon names from lucide-react, which comes in through the `@openuidev/react-ui` dev dependency.
+  No blue/purple gradients.
+- Plain English in docs and commit messages. No AI co-author lines.
+
+## How the code fits together
+
+- `src/renderer.ts`: `createXRRenderer`. Owns the lang-core runtime (render, then mount on the
+  first pass and commit after) and a permanent subscription that re-renders. The panel is a
+  uikit Container at the origin of `object` (a Group). Keep it there: uikit computes scroll
+  clipping for 3D content in the parent's space.
+- `src/reconcile.ts`: `ChildSlot` keys children by position and type and reuses them across
+  chunks; `ElementHost` skips an update when `rendersSame`, the scope, the store epoch and the
+  streaming flag are unchanged, and catches errors per element (last good props stay on screen).
+  `ctx.invalidate()` runs that one element again (a pass from the root would stop at the first
+  unchanged parent).
+- `src/components/*.ts`: one file per group. `kit.ts` has shared styles. `index.ts` maps all 82
+  names; `dataOnly` marks types the parent draws.
+- Charts (`charts.ts`) put Three.js meshes in a uikit `Content`. Content copies the inherited
+  `color` into child materials, so meshes restore their color in `onBeforeRender`. Content
+  measures its child box only on add/remove, so call `debounceNotifyAncestorsChanged()` after
+  changing nested meshes.
+
+## uikit gotchas found here
+
+- `hover: undefined` or `active: undefined` throws; pass `{}`.
+- Column children shrink by default; give them `flexShrink: 0` when they must keep their size.
+- Text measures are rounded to 0.01 px and stored as float32, which can wrap short labels; the
+  panel sets a tiny `letterSpacing` to avoid it.
+- The default font has 104 glyphs; the panel uses the bundled Inter (`src/fonts`).
+- `Input`/`Textarea` need a DOM; in Node the form fields fall back to plain text.
+- Headless tests click through `component.handlers.peek().onClick(...)`.

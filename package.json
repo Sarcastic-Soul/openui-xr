@@ -15,6 +15,7 @@
   },
   "files": [
     "dist",
+    "src/fonts/Inter-LICENSE.txt",
     "LICENSE",
     "README.md"
   ],
@@ -63,5 +64,9 @@
     "webxr",
     "generative-ui",
     "uikit"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sarcastic-Soul/openui-xr.git"
+  }
 }
