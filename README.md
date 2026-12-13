@@ -2,6 +2,8 @@
 
 **Render streamed OpenUI Lang as real 3D UI in any Three.js scene, on a desktop browser or in a WebXR headset.**
 
+Demo video (1 min): https://youtu.be/QMk2p4nuNfE
+
 A renderer for [OpenUI](https://github.com/thesysdev/openui). The model writes the same OpenUI Lang it writes for `@openuidev/react-ui`, with the same system prompt, and OpenUI XR draws it as native [uikit](https://github.com/pmndrs/uikit) panels: cards lift off the page, bar charts are boxes that grow as the numbers stream in, pies are extruded slices, and every button, tab and form field works with a mouse or a controller ray. No React and no DOM overlay at runtime.
 
 ![The dashboard sample: KPI cards, a 3D grouped bar chart, an extruded donut and radial rings](docs/dashboard.png)
