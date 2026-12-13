@@ -24,13 +24,16 @@ A renderer for [OpenUI](https://github.com/thesysdev/openui). The model writes t
 
 ## Install
 
-The package is not on npm yet. Install it from GitHub's source tarball:
+The package is not on npm yet. Download GitHub's source tarball, then install the file:
 
 ```bash
-npm install https://codeload.github.com/Sarcastic-Soul/openui-xr/tar.gz/refs/heads/main three @pmndrs/pointer-events
+curl -L -o openui-xr.tgz https://codeload.github.com/Sarcastic-Soul/openui-xr/tar.gz/refs/heads/master
+npm install ./openui-xr.tgz three @pmndrs/pointer-events
 ```
 
-The built library (`dist/`) is committed, so this needs no git, no build and no install scripts. It works with npm 12, which refuses `npm install github:...` (`EALLOWGIT`) and blocks install scripts by default. The tarball holds only `dist/`, the licenses, this README and `package.json`. From a clone, `npm pack` makes the same package.
+Or in one step: `npm install --allow-remote=root https://codeload.github.com/Sarcastic-Soul/openui-xr/tar.gz/refs/heads/master three @pmndrs/pointer-events`. npm 12 refuses plain URL installs (`EALLOWREMOTE`) and `npm install github:...` (`EALLOWGIT`) unless you allow them.
+
+The built library (`dist/`) is committed, so this needs no git, no build and no install scripts (npm 12 blocks install scripts by default). The tarball holds only `dist/`, the licenses, this README and `package.json`. From a clone, `npm pack` makes the same package.
 
 `three` is a peer dependency. `@pmndrs/pointer-events` is only needed for clicks (any uikit event setup works).
 
